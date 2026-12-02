@@ -250,38 +250,100 @@
           </div>
         </div>
 
-        <div class="section-title">
-          <span class="material-symbols-rounded">menu_book</span>
-          <h3 id="chapterSectionTitle">Các chương của môn:</h3>
-        </div>
-        <div class="chapter-grid" id="chapterGrid"></div>
+        <!-- Khối 2 chế độ cho môn có ngân hàng ôn tập + đề thi thử (vd: Sinh học đại cương A1 Cuối kỳ) -->
+        <div class="dual-mode-container hidden" id="dualModeContainer">
+          <div class="dual-mode-tabs" id="dualModeTabs">
+            <button class="dual-mode-tab active" data-mode="study">
+              <span class="material-symbols-rounded">menu_book</span>
+              <div>
+                <strong>Chế độ 1: Ôn tập tổng hợp</strong>
+                <small>250 câu · Lọc theo chương & xem giải thích ngay</small>
+              </div>
+            </button>
+            <button class="dual-mode-tab" data-mode="mock">
+              <span class="material-symbols-rounded">assignment_turned_in</span>
+              <div>
+                <strong>Chế độ 2: Đề thi thử</strong>
+                <small>25 đề thi sẵn · 50 câu/đề · Chấm điểm sau khi nộp</small>
+              </div>
+            </button>
+          </div>
 
-        <div class="settings-card">
-          <h3><span class="material-symbols-rounded">tune</span> Tùy chọn luyện tập</h3>
-          <div class="setting-row">
-            <div>
-              <div class="setting-title">Xáo trộn thứ tự câu hỏi</div>
-              <div class="setting-sub">Các câu hỏi sẽ xuất hiện theo thứ tự ngẫu nhiên</div>
+          <!-- CHẾ ĐỘ 1: NGÂN HÀNG ÔN TẬP TỔNG HỢP 250 CÂU -->
+          <div class="dual-mode-pane active" id="dualStudyPane">
+            <div class="study-bank-toolbar">
+              <div class="study-filter-pills" id="studyFilterPills"></div>
+              <div class="study-toolbar-bottom">
+                <div class="study-search-box">
+                  <span class="material-symbols-rounded">search</span>
+                  <input type="text" id="studySearchInput" placeholder="Tìm theo số câu hoặc từ khóa..." autocomplete="off" />
+                </div>
+                <div class="study-bank-stats" id="studyBankStats">
+                  <span>Hiển thị: <b id="sbShowingCount">250</b></span>
+                  <span class="sb-stat-good">Đúng: <b id="sbGoodCount">0</b></span>
+                  <span class="sb-stat-bad">Sai: <b id="sbBadCount">0</b></span>
+                </div>
+                <div class="study-toolbar-actions">
+                  <button class="btn tonal sm" id="studyLaunchQuizBtn" title="Chuyển sang làm từng câu dạng thẻ Quiz">
+                    <span class="material-symbols-rounded">style</span> Làm từng câu
+                  </button>
+                  <button class="btn ghost sm" id="studyResetBtn" title="Xóa các đáp án đã chọn để ôn lại">
+                    <span class="material-symbols-rounded">restart_alt</span> Đặt lại
+                  </button>
+                </div>
+              </div>
             </div>
-            <label class="switch"><input type="checkbox" id="optShuffleQ" checked /><span></span></label>
+            <div class="study-bank-list" id="studyBankList"></div>
           </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-title">Xáo trộn đáp án A/B/C/D</div>
-              <div class="setting-sub">Vị trí các đáp án được đảo ngẫu nhiên</div>
+
+          <!-- CHẾ ĐỘ 2: DANH SÁCH 25 ĐỀ THI THỬ (MỖI ĐỀ 50 CÂU) -->
+          <div class="dual-mode-pane" id="dualMockPane">
+            <div class="mock-exam-intro">
+              <span class="material-symbols-rounded">fact_check</span>
+              <div>
+                <strong>Bộ 25 Đề Thi Thử Chuẩn Hóa (50 câu / đề)</strong>
+                <p>Mỗi đề được xáo trộn ngẫu nhiên từ ngân hàng 250 câu hỏi (cân đối 5 chương: 6, 8, 9, 10, 11) và xáo trộn sẵn thứ tự đáp án A/B/C/D. Đáp án & giải thích chi tiết sẽ hiển thị sau khi bạn bấm <b>Nộp bài</b>.</p>
+              </div>
             </div>
-            <label class="switch"><input type="checkbox" id="optShuffleA" /><span></span></label>
+            <div class="mock-exam-grid" id="mockExamGrid"></div>
           </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-title">Số câu mỗi lượt</div>
-              <div class="setting-sub">Giới hạn số câu để luyện nhanh</div>
+        </div>
+
+        <!-- Khối chuẩn cho các môn thông thường -->
+        <div id="standardSubjectSection">
+          <div class="section-title">
+            <span class="material-symbols-rounded">menu_book</span>
+            <h3 id="chapterSectionTitle">Các chương của môn:</h3>
+          </div>
+          <div class="chapter-grid" id="chapterGrid"></div>
+
+          <div class="settings-card">
+            <h3><span class="material-symbols-rounded">tune</span> Tùy chọn luyện tập</h3>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Xáo trộn thứ tự câu hỏi</div>
+                <div class="setting-sub">Các câu hỏi sẽ xuất hiện theo thứ tự ngẫu nhiên</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optShuffleQ" checked /><span></span></label>
             </div>
-            <div class="segmented" id="optCount">
-              <button data-v="10">10</button>
-              <button data-v="20">20</button>
-              <button data-v="40">40</button>
-              <button data-v="0" class="on">Tất cả</button>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Xáo trộn đáp án A/B/C/D</div>
+                <div class="setting-sub">Vị trí các đáp án được đảo ngẫu nhiên</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="optShuffleA" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Số câu mỗi lượt</div>
+                <div class="setting-sub">Giới hạn số câu để luyện nhanh</div>
+              </div>
+              <div class="segmented" id="optCount">
+                <button data-v="10">10</button>
+                <button data-v="20">20</button>
+                <button data-v="40">40</button>
+                <button data-v="0" class="on">Tất cả</button>
+              </div>
             </div>
           </div>
         </div>
@@ -429,8 +491,12 @@
             <span id="quizChapter">—</span>
           </div>
           <div class="quiz-tools">
-            <span class="score-pill good" title="Số câu đúng"><span class="material-symbols-rounded">check</span><b id="scoreGood">0</b></span>
-            <span class="score-pill bad" title="Số câu sai"><span class="material-symbols-rounded">close</span><b id="scoreBad">0</b></span>
+            <span class="score-pill good" id="scoreGoodPill" title="Số câu đúng"><span class="material-symbols-rounded">check</span><b id="scoreGood">0</b></span>
+            <span class="score-pill bad" id="scoreBadPill" title="Số câu sai"><span class="material-symbols-rounded">close</span><b id="scoreBad">0</b></span>
+            <span class="score-pill exam-pill hidden" id="examAnsweredPill" title="Số câu đã chọn"><span class="material-symbols-rounded">edit_note</span><b id="examAnsweredCount">0/50</b></span>
+            <button class="btn primary sm hidden" id="examSubmitTopBtn" title="Nộp bài và chấm điểm">
+              <span class="material-symbols-rounded">flag</span><span>Nộp bài</span>
+            </button>
             <button class="icon-btn" id="quizSoundBtn" title="Bật/Tắt âm thanh câu hỏi">
               <span class="material-symbols-rounded" id="quizSoundIcon">volume_up</span>
             </button>
@@ -1006,6 +1072,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="data.js"></script>
+  <script src="data_cuoiky.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
