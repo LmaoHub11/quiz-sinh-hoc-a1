@@ -195,6 +195,8 @@
   };
 
   const STORAGE_KEY = 'sh_current_quiz_state_v1';
+  const STUDY_PROGRESS_KEY = 'sh_study_progress_v1';
+  const EXAM_HISTORY_KEY = 'sh_exam_history_v1';
 
   // --- Question Model Adapter ---
   function prepareQuestion(rawQ, chapterTitle, shuffleOptions) {
@@ -2679,15 +2681,318 @@
 
       const studyDescEl = document.getElementById('overviewStudyDesc');
       if (studyDescEl) {
-        studyDescEl.textContent = `Toàn bộ ${totalQ} câu hỏi${course.chapters.length > 1 ? ` (${course.chapters.length} chương)` : ''}, phân trang gọn gàng. Chọn đáp án xem kết quả đúng/sai và giải thích ngay lập tức.`;
+        const savedStudy = this.getSavedStudyProgress(course.id);
+        const doneCount = savedStudy ? Object.keys(savedStudy.answers || {}).length : 0;
+        const progressNote = doneCount > 0 ? ` (Đang ôn dở: ${doneCount}/${totalQ} câu — bấm để làm tiếp)` : '';
+        studyDescEl.textContent = `Toàn bộ ${totalQ} câu hỏi${course.chapters.length > 1 ? ` (${course.chapters.length} chương)` : ''}, phân trang gọn gàng. Chọn đáp án xem kết quả đúng/sai và giải thích ngay.${progressNote}`;
       }
 
       const examsDescEl = document.getElementById('overviewExamsDesc');
       if (examsDescEl) {
-        examsDescEl.textContent = `${examCount} đề thi thử tạo sẵn (${qPerExam} câu/đề), xáo trộn ngẫu nhiên câu hỏi và đáp án A/B/C/D. Nộp bài chấm điểm và xem giải thích chi tiết.`;
+        const history = this.getExamHistory(course.id);
+        const uniqueDone = new Set(history.map(h => h.examId)).size;
+        const avg10 = history.length > 0
+          ? (history.reduce((s, h) => s + parseFloat(h.scale10 || 0), 0) / history.length).toFixed(1)
+          : null;
+        const examNote = history.length > 0 ? ` (Đã làm ${uniqueDone}/${examCount} đề · TB: ${avg10}/10)` : '';
+        examsDescEl.textContent = `${examCount} đề thi thử tạo sẵn (${qPerExam} câu/đề), xáo trộn ngẫu nhiên câu hỏi và đáp án A/B/C/D.${examNote}`;
       }
 
       this.checkResumeState();
+    },
+
+    // --- Persistent Study Progress Helpers (Lưu số câu làm dang dở & làm tiếp) ---
+    getAllStudyProgress() {
+      try {
+        return JSON.parse(localStorage.getItem(STUDY_PROGRESS_KEY) || '{}') || {};
+      } catch (e) {
+        return {};
+      }
+    },
+
+    getSavedStudyProgress(courseId) {
+      const all = this.getAllStudyProgress();
+      return all[courseId] || null;
+    },
+
+    loadStudyProgress(courseId) {
+      const saved = this.getSavedStudyProgress(courseId);
+      if (!saved) return;
+      if (saved.answers && typeof saved.answers === 'object') {
+        Object.entries(saved.answers).forEach(([uid, val]) => {
+          State.studyBankAnswers[`${courseId}_${uid}`] = val;
+        });
+      }
+      if (saved.lastFilter) State.studyBankFilter = saved.lastFilter;
+      if (saved.lastPage && saved.lastPage >= 1) State.studyBankPage = saved.lastPage;
+      if (saved.lastPageSize) State.studyBankPageSize = saved.lastPageSize;
+    },
+
+    saveStudyProgress(courseId) {
+      if (!courseId) return;
+      const all = this.getAllStudyProgress();
+      const prefix = `${courseId}_`;
+      const answers = {};
+      Object.entries(State.studyBankAnswers).forEach(([k, v]) => {
+        if (k.startsWith(prefix)) {
+          answers[k.slice(prefix.length)] = v;
+        }
+      });
+      all[courseId] = {
+        answers,
+        lastFilter: State.studyBankFilter || 'all',
+        lastPage: State.studyBankPage || 1,
+        lastPageSize: State.studyBankPageSize || 15,
+        updatedAt: Date.now()
+      };
+      try {
+        localStorage.setItem(STUDY_PROGRESS_KEY, JSON.stringify(all));
+      } catch (e) {}
+    },
+
+    clearStudyProgress(courseId) {
+      const all = this.getAllStudyProgress();
+      delete all[courseId];
+      try {
+        localStorage.setItem(STUDY_PROGRESS_KEY, JSON.stringify(all));
+      } catch (e) {}
+    },
+
+    updateStudyResumeBanner(course) {
+      const banner = document.getElementById('studyResumeBanner');
+      if (!banner || !course) return;
+
+      const totalQ = course.chapters.reduce((s, c) => s + c.questions.length, 0);
+      let done = 0, good = 0, bad = 0;
+      course.chapters.forEach((ch, chIdx) => {
+        ch.questions.forEach((q, qIdx) => {
+          const uid = q._uid !== undefined ? q._uid : (q.n !== undefined ? q.n : chIdx * 1000 + qIdx + 1);
+          const a = State.studyBankAnswers[`${course.id}_${uid}`];
+          if (a) {
+            done++;
+            if (a.isCorrect) good++;
+            else bad++;
+          }
+        });
+      });
+
+      if (done === 0) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      banner.classList.remove('hidden');
+      const remaining = Math.max(0, totalQ - done);
+      const pct = totalQ > 0 ? Math.round((done / totalQ) * 100) : 0;
+
+      const titleEl = document.getElementById('studyResumeTitle');
+      const subEl = document.getElementById('studyResumeSub');
+      const fillEl = document.getElementById('studyResumeFill');
+      const btnEl = document.getElementById('studyContinueBtn');
+
+      if (titleEl) titleEl.textContent = `Đã lưu tiến độ ôn tập: ${done} / ${totalQ} câu (${pct}%)`;
+      if (subEl) subEl.textContent = `Đúng: ${good} · Sai: ${bad} · Còn lại: ${remaining} câu chưa làm`;
+      if (fillEl) fillEl.style.width = `${pct}%`;
+      if (btnEl) {
+        btnEl.style.display = remaining === 0 ? 'none' : '';
+      }
+    },
+
+    continueStudyFromNextUnanswered() {
+      const course = this.getCurrentCourse();
+      if (!course) return;
+
+      // Clear search to find unanswered reliably
+      if (State.studyBankSearch) {
+        State.studyBankSearch = '';
+        const searchInput = document.getElementById('studySearchInput');
+        if (searchInput) searchInput.value = '';
+      }
+
+      const collect = (filterId) => {
+        const arr = [];
+        course.chapters.forEach((ch, chIdx) => {
+          if (filterId !== 'all' && ch.id !== filterId) return;
+          ch.questions.forEach((q, qIdx) => {
+            const uid = q._uid !== undefined ? q._uid : (q.n !== undefined ? q.n : chIdx * 1000 + qIdx + 1);
+            arr.push({ ...q, _uid: uid });
+          });
+        });
+        return arr;
+      };
+
+      let list = collect(State.studyBankFilter);
+      let idx = list.findIndex(q => !State.studyBankAnswers[`${course.id}_${q._uid}`]);
+
+      if (idx === -1 && State.studyBankFilter !== 'all') {
+        State.studyBankFilter = 'all';
+        list = collect('all');
+        idx = list.findIndex(q => !State.studyBankAnswers[`${course.id}_${q._uid}`]);
+      }
+
+      if (idx === -1) {
+        showToast('Bạn đã hoàn thành toàn bộ câu hỏi của môn này!');
+        return;
+      }
+
+      const targetQ = list[idx];
+      const pageSize = State.studyBankPageSize || 15;
+      State.studyBankPage = Math.floor(idx / pageSize) + 1;
+      this.saveStudyProgress(course.id);
+      this.renderStudyBank(course);
+
+      setTimeout(() => {
+        const card = document.querySelector(`#studyBankList .sb-card[data-card-uid="${targetQ._uid}"]`);
+        if (card) {
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          card.classList.add('sb-highlight');
+          setTimeout(() => card.classList.remove('sb-highlight'), 2200);
+        }
+      }, 60);
+    },
+
+    // --- Persistent Exam History & Summary Helpers (Lưu kết quả tổng kết thi thử) ---
+    getAllExamHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(EXAM_HISTORY_KEY) || '{}') || {};
+      } catch (e) {
+        return {};
+      }
+    },
+
+    getExamHistory(courseId) {
+      const all = this.getAllExamHistory();
+      return Array.isArray(all[courseId]) ? all[courseId] : [];
+    },
+
+    saveExamAttempt(course, record) {
+      if (!course) return;
+      const all = this.getAllExamHistory();
+      if (!Array.isArray(all[course.id])) all[course.id] = [];
+      all[course.id].unshift(record);
+      if (all[course.id].length > 50) all[course.id] = all[course.id].slice(0, 50);
+      try {
+        localStorage.setItem(EXAM_HISTORY_KEY, JSON.stringify(all));
+      } catch (e) {}
+    },
+
+    clearExamHistory(courseId) {
+      const all = this.getAllExamHistory();
+      delete all[courseId];
+      try {
+        localStorage.setItem(EXAM_HISTORY_KEY, JSON.stringify(all));
+      } catch (e) {}
+    },
+
+    renderExamSummary(course) {
+      const wrap = document.getElementById('examSummaryWrap');
+      const kpisEl = document.getElementById('examSummaryKpis');
+      const listEl = document.getElementById('examHistoryList');
+      if (!wrap || !kpisEl || !listEl || !course) return;
+
+      const history = this.getExamHistory(course.id);
+      if (history.length === 0) {
+        wrap.classList.add('hidden');
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      const totalExams = (course.mockExams || []).length;
+      const uniqueExamsDone = new Set(history.map(h => h.examId)).size;
+      const avg10 = (history.reduce((s, h) => s + parseFloat(h.scale10 || 0), 0) / history.length).toFixed(1);
+      const best10 = Math.max(...history.map(h => parseFloat(h.scale10 || 0))).toFixed(1);
+
+      kpisEl.innerHTML = `
+        <div class="exam-kpi-box"><b>${uniqueExamsDone}/${totalExams}</b><span>Đề đã làm</span></div>
+        <div class="exam-kpi-box"><b>${avg10} / 10</b><span>Điểm trung bình</span></div>
+        <div class="exam-kpi-box"><b>${best10} / 10</b><span>Điểm cao nhất</span></div>
+        <div class="exam-kpi-box"><b>${history.length}</b><span>Lượt đã nộp</span></div>
+      `;
+
+      listEl.innerHTML = history.slice(0, 15).map(item => {
+        const dt = new Date(item.timestamp);
+        const timeStr = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')} · ${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        const isLow = parseFloat(item.scale10) < 5;
+        const modeTag = item.revealMode === 'instant' ? 'Sau mỗi câu' : 'Sau khi nộp';
+        return `
+          <div class="exam-history-row">
+            <div class="exam-history-main">
+              <strong>${item.examTitle}</strong>
+              <span class="exam-history-score ${isLow ? 'low' : ''}">${item.scale10}/10 (${item.score}/${item.total})</span>
+              <span class="exam-history-time">${modeTag} · ${timeStr}</span>
+            </div>
+            <button class="btn outline sm view-past-exam-btn" data-attempt-id="${item.id}">
+              <span class="material-symbols-rounded" style="font-size:16px;">visibility</span> Xem lại
+            </button>
+          </div>
+        `;
+      }).join('');
+    },
+
+    viewPastExamResult(attemptId) {
+      const course = this.getCurrentCourse();
+      if (!course) return;
+      const history = this.getExamHistory(course.id);
+      const attempt = history.find(h => h.id === attemptId);
+      if (!attempt) return;
+
+      const exam = (course.mockExams || []).find(e => e.id === attempt.examId);
+      if (!exam) return;
+
+      // Reconstruct exam questions from pre-shuffled mockExam definition
+      const qMap = new Map();
+      course.chapters.forEach(ch => {
+        ch.questions.forEach(q => {
+          const uid = q._uid !== undefined ? q._uid : q.n;
+          qMap.set(uid, { ...q, _chTitle: ch.short || ch.title });
+        });
+      });
+
+      const prepared = exam.items.map(item => {
+        const rawQ = qMap.get(item.n);
+        const options = item.p.map(origIdx => ({
+          text: rawQ.o[origIdx],
+          isCorrect: origIdx === rawQ.a,
+          origIdx
+        }));
+        return {
+          origNumber: rawQ.n,
+          chapter: rawQ._chTitle,
+          text: rawQ.q,
+          options,
+          correctOptionIdx: options.findIndex(o => o.isCorrect),
+          exp: rawQ.exp || ''
+        };
+      });
+
+      State.examMode = true;
+      State.examRevealMode = attempt.revealMode || 'end';
+      State.activeMockExamId = exam.id;
+      State.activeChapterId = exam.id;
+      State.chapterTitle = `${course.title} — ${exam.title}`;
+      State.questions = prepared;
+      State.userAnswers = attempt.userAnswers || {};
+
+      document.getElementById('resPercent').textContent = attempt.pct + '%';
+      document.getElementById('resGood').textContent = attempt.score;
+      document.getElementById('resBad').textContent = attempt.wrong;
+      document.getElementById('resSkip').textContent = attempt.skip;
+      document.getElementById('resTitle').textContent = `${attempt.examTitle} — ${attempt.scale10} / 10`;
+      document.getElementById('resSub').textContent = `Kết quả đã lưu: đúng ${attempt.score}/${attempt.total} câu (${attempt.pct}%). Xem lại đáp án và giải thích chi tiết bên dưới.`;
+
+      const circumference = 326.7;
+      const offset = circumference - (attempt.pct / 100) * circumference;
+      const ringFg = document.getElementById('ringFg');
+      if (ringFg) ringFg.style.strokeDashoffset = offset;
+
+      State.reviewFilter = 'all';
+      const rf = document.getElementById('reviewFilter');
+      if (rf) {
+        rf.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === 'all'));
+      }
+
+      this.renderReviewList();
+      this.switchView('result');
     },
 
     // --- CẤP 3: TRANG ÔN TẬP TỔNG HỢP (LỌC CHƯƠNG + PHÂN TRANG) ---
@@ -2697,6 +3002,8 @@
         Router.navigate('/', true);
         return;
       }
+
+      this.loadStudyProgress(course.id);
 
       this.renderBreadcrumb('studyBreadcrumb', [
         { label: 'Trang chủ', path: '/' },
@@ -2770,6 +3077,7 @@
       if (showEl) showEl.textContent = filtered.length;
       if (goodEl) goodEl.textContent = goodCount;
       if (badEl) badEl.textContent = badCount;
+      this.updateStudyResumeBanner(course);
 
       // 4. Pagination calculation
       const pageSize = State.studyBankPageSize || 15;
@@ -2895,6 +3203,8 @@
 
       const isCorrect = (optIdx === foundQ.a);
       State.studyBankAnswers[key] = { selectedIdx: optIdx, isCorrect };
+      this.saveStudyProgress(course.id);
+      this.updateStudyResumeBanner(course);
       if (isCorrect) Sound.correct();
       else Sound.wrong();
 
@@ -2964,6 +3274,7 @@
         subEl.textContent = `${exams.length} đề thi thử (${qCount} câu/đề), đã xáo trộn ngẫu nhiên câu hỏi và thứ tự đáp án A/B/C/D. Đáp án & giải thích chi tiết sẽ hiển thị sau khi nộp bài.`;
       }
 
+      this.renderExamSummary(course);
       this.renderMockExamGrid(course);
     },
 
@@ -3631,6 +3942,28 @@
       document.getElementById('resSkip').textContent = skip;
 
       const scale10 = total > 0 ? ((good / total) * 10).toFixed(1) : '0.0';
+
+      // Lưu lịch sử kết quả tổng kết cho Đề thi thử
+      if (State.examMode && State.activeMockExamId) {
+        const current = this.getCurrentCourse();
+        if (current) {
+          const exam = (current.mockExams || []).find(e => e.id === State.activeMockExamId);
+          this.saveExamAttempt(current, {
+            id: `att_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            examId: State.activeMockExamId,
+            examTitle: exam ? exam.title : State.chapterTitle,
+            score: good,
+            wrong: bad,
+            skip: skip,
+            total: total,
+            pct: pct,
+            scale10: scale10,
+            revealMode: State.examRevealMode || 'end',
+            timestamp: Date.now(),
+            userAnswers: { ...State.userAnswers }
+          });
+        }
+      }
       let title = State.examMode ? `Điểm thi thử: ${scale10} / 10` : 'Rất xuất sắc!';
       let sub = State.examMode
         ? `Bạn làm đúng ${good}/${total} câu (${pct}%). Xem lại đáp án đúng và giải thích chi tiết từng câu bên dưới.`
@@ -4003,7 +4336,17 @@
           if (!pill) return;
           State.studyBankFilter = pill.dataset.ch || 'all';
           State.studyBankPage = 1;
-          this.renderStudyBank(this.getCurrentCourse());
+          const course = this.getCurrentCourse();
+          if (course) this.saveStudyProgress(course.id);
+          this.renderStudyBank(course);
+        });
+      }
+
+      // Level 3: Nút Làm tiếp câu chưa làm
+      const studyContinueBtn = document.getElementById('studyContinueBtn');
+      if (studyContinueBtn) {
+        studyContinueBtn.addEventListener('click', () => {
+          this.continueStudyFromNextUnanswered();
         });
       }
 
@@ -4023,7 +4366,9 @@
         pageSizeSelect.addEventListener('change', (e) => {
           State.studyBankPageSize = parseInt(e.target.value, 10) || 15;
           State.studyBankPage = 1;
-          this.renderStudyBank(this.getCurrentCourse());
+          const course = this.getCurrentCourse();
+          if (course) this.saveStudyProgress(course.id);
+          this.renderStudyBank(course);
         });
       }
 
@@ -4037,7 +4382,9 @@
           const targetPage = parseInt(btn.dataset.page, 10);
           if (!isNaN(targetPage) && targetPage >= 1) {
             State.studyBankPage = targetPage;
-            this.renderStudyBank(this.getCurrentCourse());
+            const course = this.getCurrentCourse();
+            if (course) this.saveStudyProgress(course.id);
+            this.renderStudyBank(course);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
         });
@@ -4071,11 +4418,36 @@
         studyResetBtn.addEventListener('click', () => {
           const course = this.getCurrentCourse();
           if (!course) return;
+          if (!confirm('Bạn có chắc muốn xóa toàn bộ tiến độ ôn tập đã lưu của môn này?')) return;
           Object.keys(State.studyBankAnswers).forEach(k => {
             if (k.startsWith(course.id + '_')) delete State.studyBankAnswers[k];
           });
+          this.clearStudyProgress(course.id);
+          State.studyBankPage = 1;
           this.renderStudyBank(course);
-          showToast('Đã đặt lại toàn bộ đáp án đã chọn trong ngân hàng ôn tập!');
+          showToast('Đã đặt lại toàn bộ tiến độ ôn tập!');
+        });
+      }
+
+      // Level 4A: Xem lại bài trong Lịch sử kết quả thi thử & Xóa lịch sử
+      const examHistoryList = document.getElementById('examHistoryList');
+      if (examHistoryList) {
+        examHistoryList.addEventListener('click', (e) => {
+          const btn = e.target.closest('.view-past-exam-btn[data-attempt-id]');
+          if (!btn) return;
+          this.viewPastExamResult(btn.dataset.attemptId);
+        });
+      }
+
+      const clearExamHistoryBtn = document.getElementById('clearExamHistoryBtn');
+      if (clearExamHistoryBtn) {
+        clearExamHistoryBtn.addEventListener('click', () => {
+          const course = this.getCurrentCourse();
+          if (!course) return;
+          if (!confirm(`Xóa toàn bộ lịch sử kết quả thi thử của môn "${course.title}"?`)) return;
+          this.clearExamHistory(course.id);
+          this.renderExamSummary(course);
+          showToast('Đã xóa lịch sử kết quả thi thử!');
         });
       }
 

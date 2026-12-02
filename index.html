@@ -254,6 +254,21 @@
         </div>
       </div>
 
+      <!-- Thanh trạng thái tiến độ ôn tập dang dở & nút Làm tiếp -->
+      <div class="study-resume-banner hidden" id="studyResumeBanner">
+        <div class="study-resume-info">
+          <div class="study-resume-title">
+            <span class="material-symbols-rounded">bookmark_added</span>
+            <strong id="studyResumeTitle">Tiến độ ôn tập: 0 / 250 câu</strong>
+          </div>
+          <div class="study-resume-sub" id="studyResumeSub">Đúng: 0 · Sai: 0 · Còn lại: 250 câu</div>
+          <div class="study-resume-track"><div class="study-resume-fill" id="studyResumeFill"></div></div>
+        </div>
+        <button class="btn primary sm" id="studyContinueBtn">
+          <span class="material-symbols-rounded">play_arrow</span> Làm tiếp câu chưa làm
+        </button>
+      </div>
+
       <div class="study-bank-toolbar">
         <div class="study-filter-pills" id="studyFilterPills"></div>
         <div class="study-toolbar-bottom">
@@ -303,6 +318,26 @@
         <div>
           <h1 id="examsPageTitle">Danh sách Đề thi thử</h1>
           <p id="examsPageSub">Mỗi đề được xáo trộn ngẫu nhiên câu hỏi và thứ tự đáp án A/B/C/D. Đáp án & giải thích chi tiết sẽ hiển thị sau khi nộp bài.</p>
+        </div>
+      </div>
+
+      <!-- Bảng tổng kết & lịch sử kết quả thi thử -->
+      <div class="exam-summary-wrap hidden" id="examSummaryWrap">
+        <div class="exam-summary-card">
+          <div class="exam-summary-head">
+            <div class="exam-summary-title">
+              <span class="material-symbols-rounded">analytics</span>
+              <h3>Tổng kết kết quả thi thử</h3>
+            </div>
+            <button class="btn ghost sm" id="clearExamHistoryBtn" title="Xóa lịch sử thi thử môn này">
+              <span class="material-symbols-rounded">delete_sweep</span> Xóa lịch sử
+            </button>
+          </div>
+          <div class="exam-summary-kpis" id="examSummaryKpis"></div>
+          <div class="exam-history-section">
+            <div class="exam-history-head">Lịch sử nộp bài gần đây:</div>
+            <div class="exam-history-list" id="examHistoryList"></div>
+          </div>
         </div>
       </div>
 
