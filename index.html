@@ -137,15 +137,24 @@
   <main>
     <!-- ========== CẤP 1: TRANG CHỦ (HOME — DANH SÁCH MÔN HỌC GỌN GÀNG) ========== -->
     <section id="homeView" class="view active">
-      <div class="home-page-head">
-        <div>
+      <div class="home-banner-card">
+        <div class="home-banner-content">
+          <div class="hero-chip">
+            <span class="material-symbols-rounded">auto_awesome</span>
+            <span>Nền tảng Ôn tập & Thi thử Đa môn học</span>
+          </div>
           <h1 class="home-page-title">Danh mục môn học</h1>
-          <p class="home-page-sub">Chọn một môn học bên dưới để vào trang tổng quan, ôn tập tổng hợp hoặc làm đề thi thử.</p>
+          <p class="home-page-sub">Chọn một môn học bên dưới để vào trang tổng quan, ôn tập tổng hợp theo chương hoặc làm đề thi thử chấm điểm ngay.</p>
+          <div class="home-banner-actions">
+            <button class="btn tonal" id="homeLiveBtn">
+              <span class="live-dot-mini"></span>
+              <span class="material-symbols-rounded">sensors</span> Phòng học Live
+            </button>
+          </div>
         </div>
-        <button class="btn tonal" id="homeLiveBtn">
-          <span class="live-dot-mini"></span>
-          <span class="material-symbols-rounded">sensors</span> Phòng học Live
-        </button>
+        <div class="home-photo-frame">
+          <img src="assets/home-banner.jpg" alt="Ảnh kỷ niệm trang chủ" loading="eager" />
+        </div>
       </div>
 
       <div class="subject-grid" id="homeCoursesGrid">
