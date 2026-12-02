@@ -1,4 +1,5 @@
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -344,6 +345,59 @@ const server = http.createServer(async (req, res) => {
       'Access-Control-Allow-Origin': '*'
     });
     return res.end(JSON.stringify(getActiveRoomsList()));
+  }
+
+  // Proxy giọng đọc Tiếng Việt chuẩn tự nhiên (Google Translate TTS)
+  if (safePath === '/api/tts') {
+    const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const text = (reqUrl.searchParams.get('q') || '').trim().slice(0, 220);
+    if (!text) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Missing q');
+    }
+
+    if (!global._ttsCache) global._ttsCache = new Map();
+    if (global._ttsCache.has(text)) {
+      res.writeHead(200, {
+        'Content-Type': 'audio/mpeg',
+        'Cache-Control': 'public, max-age=86400',
+        'Access-Control-Allow-Origin': '*'
+      });
+      return res.end(global._ttsCache.get(text));
+    }
+
+    const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q=${encodeURIComponent(text)}`;
+    https.get(ttsUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Referer': 'https://translate.google.com/'
+      }
+    }, (ttsRes) => {
+      if (ttsRes.statusCode !== 200) {
+        res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('TTS upstream error');
+      }
+      const chunks = [];
+      ttsRes.on('data', c => chunks.push(c));
+      ttsRes.on('end', () => {
+        const buf = Buffer.concat(chunks);
+        if (global._ttsCache.size >= 200) {
+          const firstKey = global._ttsCache.keys().next().value;
+          global._ttsCache.delete(firstKey);
+        }
+        global._ttsCache.set(text, buf);
+        res.writeHead(200, {
+          'Content-Type': 'audio/mpeg',
+          'Cache-Control': 'public, max-age=86400',
+          'Access-Control-Allow-Origin': '*'
+        });
+        res.end(buf);
+      });
+    }).on('error', () => {
+      res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('TTS fetch failed');
+    });
+    return;
   }
 
   if (safePath === '/' || safePath === '') safePath = '/index.html';

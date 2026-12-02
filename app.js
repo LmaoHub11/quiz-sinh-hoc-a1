@@ -2535,6 +2535,8 @@
     pomoInterval: null,
 
     autoTts: false,
+    ttsAudio: null,
+    ttsRunId: 0,
     comboStreak: 0,
     comboTimer: null,
 
@@ -2641,9 +2643,9 @@
       if (autoTtsToggle) {
         autoTtsToggle.addEventListener('change', (e) => {
           this.autoTts = e.target.checked;
-          if (!this.autoTts && window.speechSynthesis) window.speechSynthesis.cancel();
+          if (!this.autoTts) this.stopSpeaking();
           this.updateTopbarStatus();
-          showToast(this.autoTts ? '🗣️ Đã bật tự động đọc câu hỏi' : 'Đã tắt tự động đọc câu hỏi');
+          showToast(this.autoTts ? '🗣️ Đã bật tự động đọc câu hỏi (Giọng Tiếng Việt chuẩn)' : 'Đã tắt tự động đọc câu hỏi');
         });
       }
 
@@ -2869,16 +2871,109 @@
       }
     },
 
-    speakQuestion(q) {
-      if (!window.speechSynthesis || !q) return;
+    stopSpeaking() {
+      this.ttsRunId++;
+      if (this.ttsAudio) {
+        try {
+          this.ttsAudio.pause();
+          this.ttsAudio.src = '';
+        } catch (e) {}
+        this.ttsAudio = null;
+      }
+      if (window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+    },
+
+    normalizeViSpeechText(raw) {
+      return (raw || '')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\bNST\b/g, 'nhiễm sắc thể')
+        .replace(/\bmARN\b/g, 'mờ A Rờ En')
+        .replace(/\btARN\b/g, 'tê A Rờ En')
+        .replace(/\brARN\b/g, 'rờ A Rờ En')
+        .replace(/\bADN\b/g, 'A Đê En')
+        .replace(/\bARN\b/g, 'A Rờ En')
+        .replace(/5['′]/g, '5 phẩy')
+        .replace(/3['′]/g, '3 phẩy')
+        .replace(/→/g, ' chuyển thành ')
+        .replace(/–|—/g, ', ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    },
+
+    splitSpeechChunks(text, maxLen = 175) {
+      if (text.length <= maxLen) return [text];
+      const chunks = [];
+      let rest = text;
+      while (rest.length > maxLen) {
+        let cut = -1;
+        for (const sep of ['. ', '? ', '; ', ', ', ' ']) {
+          const idx = rest.lastIndexOf(sep, maxLen);
+          if (idx > 40) {
+            cut = idx + sep.length;
+            break;
+          }
+        }
+        if (cut === -1) cut = maxLen;
+        chunks.push(rest.slice(0, cut).trim());
+        rest = rest.slice(cut).trim();
+      }
+      if (rest) chunks.push(rest);
+      return chunks;
+    },
+
+    pickBestVietnameseVoice() {
+      if (!window.speechSynthesis) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const viVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('vi'));
+      if (viVoices.length === 0) return null;
+      return (
+        viVoices.find(v => /hoaimy|namminh|natural|neural|google/i.test(v.name)) ||
+        viVoices[0]
+      );
+    },
+
+    speakWithBrowserViFallback(plain) {
+      const viVoice = this.pickBestVietnameseVoice();
+      if (!viVoice) {
+        showToast('Trình duyệt không có giọng Tiếng Việt cục bộ và không kết nối được máy chủ đọc.');
+        return;
+      }
       try {
-        window.speechSynthesis.cancel();
-        const plain = (q.text || q.q || '').replace(/<[^>]*>/g, '');
         const utter = new SpeechSynthesisUtterance(plain);
+        utter.voice = viVoice;
         utter.lang = 'vi-VN';
-        utter.rate = 1.05;
+        utter.rate = 1.02;
         window.speechSynthesis.speak(utter);
       } catch (e) {}
+    },
+
+    async speakQuestion(q) {
+      if (!q) return;
+      this.stopSpeaking();
+      const runId = this.ttsRunId;
+      const plain = this.normalizeViSpeechText(q.text || q.q || '');
+      if (!plain) return;
+
+      const chunks = this.splitSpeechChunks(plain, 175);
+      for (const chunk of chunks) {
+        if (runId !== this.ttsRunId) return;
+        const ok = await new Promise((resolve) => {
+          const audio = new Audio(`/api/tts?q=${encodeURIComponent(chunk)}`);
+          audio.playbackRate = 1.06;
+          this.ttsAudio = audio;
+          audio.onended = () => resolve(true);
+          audio.onerror = () => resolve(false);
+          audio.play().catch(() => resolve(false));
+        });
+        if (!ok) {
+          if (runId === this.ttsRunId) {
+            this.speakWithBrowserViFallback(plain);
+          }
+          return;
+        }
+      }
     },
 
     onQuestionRender(q) {
