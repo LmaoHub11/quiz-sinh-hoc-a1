@@ -3340,3 +3340,203 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ============================================================================
+   ANTI-SLEEP / FOCUS MODE (CHẾ ĐỘ TỈNH TÁO)
+   ============================================================================ */
+.anti-sleep-btn.active {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.anti-sleep-modal-card {
+  max-width: 500px;
+  width: 94%;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.as-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.as-section {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.as-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.as-row strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+.as-row small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.as-sub-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.as-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.as-pills button {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.as-pills button:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+.as-pills button.active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.as-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.as-volume-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.as-pomo-clock {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+}
+
+.as-pomo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* Wake-up Alarm Overlay */
+.wakeup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: wakePulse 1.2s ease-in-out infinite alternate;
+}
+
+.wakeup-overlay.hidden {
+  display: none;
+}
+
+@keyframes wakePulse {
+  from { box-shadow: inset 0 0 0 4px rgba(253, 214, 99, 0.25); }
+  to   { box-shadow: inset 0 0 0 10px rgba(253, 214, 99, 0.65); }
+}
+
+.wakeup-card {
+  max-width: 420px;
+  width: 100%;
+  padding: 28px 24px;
+  border-radius: 22px;
+  background: var(--surface);
+  border: 2px solid var(--warn);
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.wakeup-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: var(--warn-bg);
+  color: var(--warn);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wakeup-icon .material-symbols-rounded {
+  font-size: 36px;
+}
+
+.wakeup-card h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.wakeup-card p {
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.55;
+  margin: 0 0 20px;
+}
+
+/* Floating Combo Streak Badge */
+.combo-float-badge {
+  position: fixed;
+  top: 76px;
+  right: 20px;
+  z-index: 1200;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1.5px solid var(--warn);
+  color: var(--warn);
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  transition: transform 0.2s, opacity 0.2s;
+}
+
+.combo-float-badge.hidden {
+  display: none;
+}

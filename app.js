@@ -2513,6 +2513,398 @@
     }
   };
 
+  // --- Focus / Anti-Sleep System (Chống buồn ngủ: Idle Alarm, Beta/Noise Audio, Pomodoro, TTS, Combo) ---
+  const FocusWakeup = {
+    idleEnabled: false,
+    idleThresholdSec: 45,
+    lastActivityAt: Date.now(),
+    idleWatcher: null,
+    wakeOverlayOpen: false,
+
+    audioMode: 'off', // 'off' | 'beta' | 'pink' | 'brown'
+    audioVolume: 0.35,
+    audioCtx: null,
+    audioNodes: [],
+    masterGain: null,
+
+    pomoWorkMin: 20,
+    pomoBreakMin: 3,
+    pomoRunning: false,
+    pomoPhase: 'work', // 'work' | 'break'
+    pomoLeftSec: 20 * 60,
+    pomoInterval: null,
+
+    autoTts: false,
+    comboStreak: 0,
+    comboTimer: null,
+
+    init() {
+      const btn = document.getElementById('antiSleepBtn');
+      const modal = document.getElementById('antiSleepModal');
+      const closeBtn = document.getElementById('closeAntiSleepModal');
+      if (btn && modal) btn.addEventListener('click', () => modal.classList.remove('hidden'));
+      if (closeBtn && modal) closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+      if (modal) {
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) modal.classList.add('hidden');
+        });
+      }
+
+      // 1. Idle Wake-up Toggle & Threshold
+      const idleToggle = document.getElementById('asIdleToggle');
+      if (idleToggle) {
+        idleToggle.addEventListener('change', (e) => {
+          this.idleEnabled = e.target.checked;
+          this.lastActivityAt = Date.now();
+          this.updateTopbarStatus();
+          showToast(this.idleEnabled ? `⚡ Đã bật báo thức chống ngủ gật (${this.idleThresholdSec}s)` : 'Đã tắt báo thức chống ngủ gật');
+        });
+      }
+
+      const idleGroup = document.getElementById('asIdleSecondsGroup');
+      if (idleGroup) {
+        idleGroup.addEventListener('click', (e) => {
+          const b = e.target.closest('button[data-s]');
+          if (!b) return;
+          idleGroup.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+          b.classList.add('active');
+          this.idleThresholdSec = parseInt(b.dataset.s, 10) || 45;
+          this.lastActivityAt = Date.now();
+        });
+      }
+
+      const resetActivity = () => {
+        this.lastActivityAt = Date.now();
+      };
+      ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'].forEach(ev => {
+        window.addEventListener(ev, resetActivity, { passive: true });
+      });
+
+      this.idleWatcher = setInterval(() => {
+        if (!this.idleEnabled || this.wakeOverlayOpen) return;
+        const idleSec = (Date.now() - this.lastActivityAt) / 1000;
+        if (idleSec >= this.idleThresholdSec) {
+          this.triggerWakeUp(
+            'Tỉnh táo nào!',
+            `Bạn đã dừng thao tác ${this.idleThresholdSec} giây rồi. Hít sâu một hơi, chớp mắt và làm tiếp câu kế tiếp nhé!`,
+            'notifications_active'
+          );
+        }
+      }, 1000);
+
+      // 2. Focus Audio (Beta 16Hz / Pink / Brown Noise)
+      const audioGroup = document.getElementById('asAudioGroup');
+      if (audioGroup) {
+        audioGroup.addEventListener('click', (e) => {
+          const b = e.target.closest('button[data-a]');
+          if (!b) return;
+          audioGroup.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+          b.classList.add('active');
+          this.setAudioMode(b.dataset.a);
+        });
+      }
+
+      const volSlider = document.getElementById('asVolumeSlider');
+      const volVal = document.getElementById('asVolumeVal');
+      if (volSlider) {
+        volSlider.addEventListener('input', (e) => {
+          const v = parseInt(e.target.value, 10) || 35;
+          this.audioVolume = v / 100;
+          if (volVal) volVal.textContent = v + '%';
+          if (this.masterGain && this.audioCtx) {
+            this.masterGain.gain.setTargetAtTime(this.audioVolume * 0.25, this.audioCtx.currentTime, 0.05);
+          }
+        });
+      }
+
+      // 3. Pomodoro
+      const pomoPresets = document.getElementById('asPomoPresetGroup');
+      if (pomoPresets) {
+        pomoPresets.addEventListener('click', (e) => {
+          const b = e.target.closest('button[data-m]');
+          if (!b) return;
+          pomoPresets.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+          b.classList.add('active');
+          this.pomoWorkMin = parseInt(b.dataset.m, 10) || 20;
+          this.pomoBreakMin = parseInt(b.dataset.b, 10) || 3;
+          this.resetPomodoro();
+        });
+      }
+
+      const pomoStartBtn = document.getElementById('asPomoStartBtn');
+      const pomoResetBtn = document.getElementById('asPomoResetBtn');
+      if (pomoStartBtn) pomoStartBtn.addEventListener('click', () => this.togglePomodoro());
+      if (pomoResetBtn) pomoResetBtn.addEventListener('click', () => this.resetPomodoro());
+
+      // 4. Auto TTS & Manual Read button
+      const autoTtsToggle = document.getElementById('asAutoTtsToggle');
+      if (autoTtsToggle) {
+        autoTtsToggle.addEventListener('change', (e) => {
+          this.autoTts = e.target.checked;
+          if (!this.autoTts && window.speechSynthesis) window.speechSynthesis.cancel();
+          this.updateTopbarStatus();
+          showToast(this.autoTts ? '🗣️ Đã bật tự động đọc câu hỏi' : 'Đã tắt tự động đọc câu hỏi');
+        });
+      }
+
+      const readBtn = document.getElementById('readQuestionBtn');
+      if (readBtn) {
+        readBtn.addEventListener('click', () => {
+          const q = State.questions[State.currentIndex];
+          if (q) this.speakQuestion(q);
+        });
+      }
+
+      // Quick Light Theme button
+      const lightBtn = document.getElementById('asQuickLightBtn');
+      if (lightBtn) {
+        lightBtn.addEventListener('click', () => {
+          App.applyTheme('light');
+          showToast('☀️ Đã bật giao diện Sáng giúp mắt tỉnh táo hơn!');
+        });
+      }
+
+      // Dismiss Wake-up Overlay
+      const dismissBtn = document.getElementById('wakeUpDismissBtn');
+      if (dismissBtn) {
+        dismissBtn.addEventListener('click', () => {
+          const ov = document.getElementById('wakeUpOverlay');
+          if (ov) ov.classList.add('hidden');
+          this.wakeOverlayOpen = false;
+          this.lastActivityAt = Date.now();
+        });
+      }
+
+      this.updatePomoUI();
+    },
+
+    playWakeChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const freqs = [587.33, 880, 1174.66, 880, 1174.66];
+        freqs.forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, ctx.currentTime + i * 0.14);
+          g.gain.setValueAtTime(0.22, ctx.currentTime + i * 0.14);
+          g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.14 + 0.25);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.14);
+          osc.stop(ctx.currentTime + i * 0.14 + 0.26);
+        });
+      } catch (e) {}
+    },
+
+    triggerWakeUp(title, msg, iconName = 'notifications_active') {
+      this.wakeOverlayOpen = true;
+      this.playWakeChime();
+      const ov = document.getElementById('wakeUpOverlay');
+      const tEl = document.getElementById('wakeUpTitle');
+      const mEl = document.getElementById('wakeUpMsg');
+      const iEl = document.getElementById('wakeUpIcon');
+      if (tEl) tEl.textContent = title;
+      if (mEl) mEl.textContent = msg;
+      if (iEl) iEl.textContent = iconName;
+      if (ov) ov.classList.remove('hidden');
+    },
+
+    stopFocusAudio() {
+      this.audioNodes.forEach(n => {
+        try { if (n.stop) n.stop(); n.disconnect(); } catch (e) {}
+      });
+      this.audioNodes = [];
+      if (this.masterGain) {
+        try { this.masterGain.disconnect(); } catch (e) {}
+        this.masterGain = null;
+      }
+    },
+
+    setAudioMode(mode) {
+      this.audioMode = mode;
+      this.stopFocusAudio();
+      if (mode === 'off') {
+        this.updateTopbarStatus();
+        return;
+      }
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!this.audioCtx) this.audioCtx = new AudioCtx();
+        if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+
+        const ctx = this.audioCtx;
+        const master = ctx.createGain();
+        master.gain.value = this.audioVolume * 0.25;
+        master.connect(ctx.destination);
+        this.masterGain = master;
+
+        if (mode === 'beta') {
+          // Binaural Beta 16Hz: 200Hz Left, 216Hz Right
+          const merger = ctx.createChannelMerger(2);
+          const oscL = ctx.createOscillator();
+          const oscR = ctx.createOscillator();
+          oscL.type = 'sine';
+          oscR.type = 'sine';
+          oscL.frequency.value = 200;
+          oscR.frequency.value = 216;
+          oscL.connect(merger, 0, 0);
+          oscR.connect(merger, 0, 1);
+          merger.connect(master);
+          oscL.start();
+          oscR.start();
+          this.audioNodes.push(oscL, oscR, merger);
+        } else {
+          // Pink or Brown noise buffer
+          const bufferSize = ctx.sampleRate * 3;
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          if (mode === 'pink') {
+            let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+            for (let i = 0; i < bufferSize; i++) {
+              const white = Math.random() * 2 - 1;
+              b0 = 0.99886 * b0 + white * 0.0555179;
+              b1 = 0.99332 * b1 + white * 0.0750759;
+              b2 = 0.96900 * b2 + white * 0.1538520;
+              b3 = 0.86650 * b3 + white * 0.3104856;
+              b4 = 0.55000 * b4 + white * 0.5329522;
+              b5 = -0.7616 * b5 - white * 0.0168980;
+              data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.05;
+              b6 = white * 0.115926;
+            }
+          } else {
+            let lastOut = 0.0;
+            for (let i = 0; i < bufferSize; i++) {
+              const white = Math.random() * 2 - 1;
+              data[i] = (lastOut + (0.02 * white)) / 1.02;
+              lastOut = data[i];
+              data[i] *= 1.8;
+            }
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.loop = true;
+          src.connect(master);
+          src.start();
+          this.audioNodes.push(src);
+        }
+        showToast(mode === 'beta' ? '🎧 Đang phát sóng Beta 16Hz tỉnh táo' : mode === 'pink' ? '🌧️ Đang phát tiếng mưa nhẹ' : '🌊 Đang phát tiếng ồn nâu tập trung');
+      } catch (e) {}
+      this.updateTopbarStatus();
+    },
+
+    togglePomodoro() {
+      if (this.pomoRunning) {
+        clearInterval(this.pomoInterval);
+        this.pomoInterval = null;
+        this.pomoRunning = false;
+      } else {
+        this.pomoRunning = true;
+        this.pomoInterval = setInterval(() => {
+          this.pomoLeftSec--;
+          if (this.pomoLeftSec <= 0) {
+            if (this.pomoPhase === 'work') {
+              this.pomoPhase = 'break';
+              this.pomoLeftSec = this.pomoBreakMin * 60;
+              this.triggerWakeUp(
+                `Hết ${this.pomoWorkMin} phút rồi!`,
+                `Đứng dậy uống một ngụm nước, rửa mặt hoặc vươn vai ${this.pomoBreakMin} phút cho máu lên não tỉnh táo nhé!`,
+                'local_cafe'
+              );
+            } else {
+              this.pomoPhase = 'work';
+              this.pomoLeftSec = this.pomoWorkMin * 60;
+              this.triggerWakeUp(
+                'Hết giờ nghỉ!',
+                `Bắt đầu phiên học mới ${this.pomoWorkMin} phút thật tập trung nào!`,
+                'bolt'
+              );
+            }
+          }
+          this.updatePomoUI();
+        }, 1000);
+      }
+      this.updatePomoUI();
+    },
+
+    resetPomodoro() {
+      clearInterval(this.pomoInterval);
+      this.pomoInterval = null;
+      this.pomoRunning = false;
+      this.pomoPhase = 'work';
+      this.pomoLeftSec = this.pomoWorkMin * 60;
+      this.updatePomoUI();
+    },
+
+    formatClock(sec) {
+      const s = Math.max(0, sec);
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    },
+
+    updatePomoUI() {
+      const clockEl = document.getElementById('asPomoClock');
+      const startBtn = document.getElementById('asPomoStartBtn');
+      const formatted = this.formatClock(this.pomoLeftSec);
+      if (clockEl) clockEl.textContent = formatted;
+      if (startBtn) startBtn.textContent = this.pomoRunning ? 'Tạm dừng' : 'Bắt đầu';
+      this.updateTopbarStatus();
+    },
+
+    updateTopbarStatus() {
+      const btn = document.getElementById('antiSleepBtn');
+      const textEl = document.getElementById('antiSleepBtnText');
+      const anyActive = this.idleEnabled || this.audioMode !== 'off' || this.pomoRunning || this.autoTts;
+      if (btn) btn.classList.toggle('active', anyActive);
+      if (textEl) {
+        if (this.pomoRunning) {
+          textEl.textContent = `${this.pomoPhase === 'break' ? 'Nghỉ ' : ''}${this.formatClock(this.pomoLeftSec)}`;
+        } else {
+          textEl.textContent = anyActive ? 'Đang bật' : 'Tỉnh táo';
+        }
+      }
+    },
+
+    speakQuestion(q) {
+      if (!window.speechSynthesis || !q) return;
+      try {
+        window.speechSynthesis.cancel();
+        const plain = (q.text || q.q || '').replace(/<[^>]*>/g, '');
+        const utter = new SpeechSynthesisUtterance(plain);
+        utter.lang = 'vi-VN';
+        utter.rate = 1.05;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    },
+
+    onQuestionRender(q) {
+      if (this.autoTts && q) {
+        this.speakQuestion(q);
+      }
+    },
+
+    onAnswerResult(isCorrect) {
+      const badge = document.getElementById('comboFloatBadge');
+      if (isCorrect) {
+        this.comboStreak++;
+        if (this.comboStreak >= 3 && badge) {
+          badge.textContent = `🔥 Combo x${this.comboStreak} liên tiếp!`;
+          badge.classList.remove('hidden');
+          if (this.comboStreak % 5 === 0) Sound.streak();
+          clearTimeout(this.comboTimer);
+          this.comboTimer = setTimeout(() => badge.classList.add('hidden'), 2600);
+        }
+      } else {
+        this.comboStreak = 0;
+        if (badge) badge.classList.add('hidden');
+      }
+    }
+  };
+
   // --- Main Controller ---
   const App = {
     init() {
@@ -2525,6 +2917,7 @@
       LiveLobby.init();
       VoiceChat.init();
       AdminPanel.init();
+      FocusWakeup.init();
       this.bindEvents();
       LiveRoom.init();
       Router.init();
@@ -3207,6 +3600,7 @@
       this.updateStudyResumeBanner(course);
       if (isCorrect) Sound.correct();
       else Sound.wrong();
+      FocusWakeup.onAnswerResult(isCorrect);
 
       // Update only the clicked card in-place for zero scroll jump
       const card = document.querySelector(`#studyBankList .sb-card[data-card-uid="${uid}"]`);
@@ -3670,6 +4064,7 @@
       }
 
       this.updateDrawerGrid();
+      FocusWakeup.onQuestionRender(q);
     },
 
     handleOptionClick(optIndex, isTimeout = false) {
@@ -3752,6 +4147,7 @@
       } else {
         Sound.wrong();
       }
+      FocusWakeup.onAnswerResult(isCorrect);
 
       // ĐỒNG BỘ SANG CÁC BẠN KHÁC TRONG PHÒNG (Co-op: một người chọn cả phòng chọn theo)
       if (State.liveMode) {

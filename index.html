@@ -36,6 +36,10 @@
     </nav>
 
     <div class="topbar-actions">
+      <button class="btn outline sm anti-sleep-btn" id="antiSleepBtn" title="Chế độ Tỉnh Táo (Chống buồn ngủ, Sóng tập trung, Pomodoro)">
+        <span class="material-symbols-rounded">bolt</span>
+        <span id="antiSleepBtnText" class="hide-xs">Tỉnh táo</span>
+      </button>
       <button class="btn tonal sm hide-xs" id="navLiveQuickBtn" title="Vào sảnh Phòng Live 10 người">
         <span class="live-dot-mini"></span>
         <span class="material-symbols-rounded">sensors</span> <span>Phòng Live</span>
@@ -503,7 +507,12 @@
         <article class="q-card" id="qCard">
           <div class="q-meta">
             <span class="q-count" id="qCount">1 / 50</span>
-            <span class="q-origin" id="qOrigin"></span>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="q-origin" id="qOrigin"></span>
+              <button class="icon-btn sm" id="readQuestionBtn" title="Đọc to câu hỏi này (Chống buồn ngủ)">
+                <span class="material-symbols-rounded" style="font-size:18px;">record_voice_over</span>
+              </button>
+            </div>
           </div>
           <h2 class="q-text" id="qText"></h2>
           <div class="options" id="options"></div>
@@ -1100,6 +1109,124 @@
       </div>
     </div>
   </div>
+
+  <!-- ========== MODAL CHẾ ĐỘ TỈNH TÁO (ANTI-SLEEP / FOCUS) ========== -->
+  <div class="modal-overlay hidden" id="antiSleepModal">
+    <div class="modal-card anti-sleep-modal-card">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="material-symbols-rounded" style="color:var(--warn); font-size:26px;">bolt</span>
+          <div>
+            <h3 style="margin:0; font-size:18px;">Chế độ Tỉnh Táo (Chống buồn ngủ)</h3>
+            <small style="color:var(--text-2); font-size:12.5px;">Giữ não tỉnh táo khi học trắc nghiệm dài</small>
+          </div>
+        </div>
+        <button class="icon-btn sm" id="closeAntiSleepModal" title="Đóng">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <div class="as-body">
+        <!-- 1. Cảnh báo chống ngủ gật -->
+        <div class="as-section">
+          <div class="as-row">
+            <div>
+              <strong>1. Báo thức chống ngủ gật</strong>
+              <small>Phát chuông & nhắc tỉnh táo nếu dừng thao tác quá lâu</small>
+            </div>
+            <label class="switch"><input type="checkbox" id="asIdleToggle" /><span></span></label>
+          </div>
+          <div class="as-sub-row">
+            <span>Nhắc sau:</span>
+            <div class="as-pills" id="asIdleSecondsGroup">
+              <button data-s="30">30 giây</button>
+              <button data-s="45" class="active">45 giây</button>
+              <button data-s="60">60 giây</button>
+              <button data-s="90">90 giây</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Âm thanh nền tập trung (Web Audio API) -->
+        <div class="as-section">
+          <div class="as-row">
+            <div>
+              <strong>2. Sóng âm nền tỉnh táo</strong>
+              <small>Tạo trực tiếp bằng Web Audio (đeo tai nghe hiệu quả nhất)</small>
+            </div>
+          </div>
+          <div class="as-pills" id="asAudioGroup" style="margin-top:8px;">
+            <button data-a="off" class="active">Tắt</button>
+            <button data-a="beta">Sóng Beta 16Hz</button>
+            <button data-a="pink">Mưa nhẹ (Pink)</button>
+            <button data-a="brown">Ồn nâu (Brown)</button>
+          </div>
+          <div class="as-volume-row">
+            <span class="material-symbols-rounded" style="font-size:18px; color:var(--text-2);">volume_down</span>
+            <input type="range" id="asVolumeSlider" min="5" max="100" value="35" />
+            <span id="asVolumeVal" style="font-size:12px; color:var(--text-2); min-width:34px;">35%</span>
+          </div>
+        </div>
+
+        <!-- 3. Đồng hồ Pomodoro chống buồn ngủ -->
+        <div class="as-section">
+          <div class="as-row">
+            <div>
+              <strong>3. Pomodoro vận động vi mô</strong>
+              <small>Hết phiên tự nhắc đứng dậy uống nước / vươn vai</small>
+            </div>
+            <b class="as-pomo-clock" id="asPomoClock">20:00</b>
+          </div>
+          <div class="as-pomo-controls">
+            <div class="as-pills" id="asPomoPresetGroup">
+              <button data-m="20" data-b="3" class="active">20p / 3p</button>
+              <button data-m="25" data-b="5">25p / 5p</button>
+              <button data-m="15" data-b="2">15p / 2p</button>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn primary sm" id="asPomoStartBtn">Bắt đầu</button>
+              <button class="btn ghost sm" id="asPomoResetBtn">Đặt lại</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Tự động đọc câu hỏi & Chuyển giao diện sáng -->
+        <div class="as-section">
+          <div class="as-row">
+            <div>
+              <strong>4. Tự động đọc to câu hỏi (TTS Tiếng Việt)</strong>
+              <small>Đọc câu hỏi bằng giọng nói khi chuyển câu</small>
+            </div>
+            <label class="switch"><input type="checkbox" id="asAutoTtsToggle" /><span></span></label>
+          </div>
+          <div class="as-row" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+            <div>
+              <strong>Ánh sáng tỉnh táo (Light Mode)</strong>
+              <small>Nền sáng giảm buồn ngủ hơn nền tối khi học khuya</small>
+            </div>
+            <button class="btn tonal sm" id="asQuickLightBtn">
+              <span class="material-symbols-rounded" style="font-size:16px;">light_mode</span> Bật nền sáng
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay đánh thức khi ngủ gật hoặc hết Pomodoro -->
+  <div class="wakeup-overlay hidden" id="wakeUpOverlay">
+    <div class="wakeup-card">
+      <div class="wakeup-icon"><span class="material-symbols-rounded" id="wakeUpIcon">notifications_active</span></div>
+      <h2 id="wakeUpTitle">Tỉnh táo nào!</h2>
+      <p id="wakeUpMsg">Bạn đã dừng thao tác một lúc rồi. Hít sâu một hơi, uống ngụm nước rồi chiến tiếp nhé!</p>
+      <button class="btn primary lg" id="wakeUpDismissBtn">
+        <span class="material-symbols-rounded">bolt</span> Tôi đã tỉnh — Học tiếp!
+      </button>
+    </div>
+  </div>
+
+  <!-- Combo Streak nổi -->
+  <div class="combo-float-badge hidden" id="comboFloatBadge">🔥 Combo x3</div>
 
   <div class="toast" id="toast"></div>
 
