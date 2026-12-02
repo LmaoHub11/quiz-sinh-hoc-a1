@@ -30,7 +30,6 @@
     <!-- Điều hướng nhanh trên Header -->
     <nav class="topbar-nav hide-sm">
       <button class="topbar-nav-link active" id="navHomeBtn">Trang chủ</button>
-      <button class="topbar-nav-link" id="navSubjectsBtn">Danh mục bài học</button>
       <button class="topbar-nav-link" id="navLiveLobbyBtn">
         <span class="live-dot-mini"></span> Phòng Live
       </button>
@@ -75,11 +74,7 @@
         <div class="sidebar-menu">
           <button class="sidebar-menu-item" id="sidebarHomeBtn">
             <span class="material-symbols-rounded">home</span>
-            <span>Trang giới thiệu</span>
-          </button>
-          <button class="sidebar-menu-item" id="sidebarSubjectsBtn">
-            <span class="material-symbols-rounded">menu_book</span>
-            <span>Danh mục bài học</span>
+            <span>Trang chủ (Tất cả môn)</span>
           </button>
         </div>
       </div>
@@ -140,225 +135,169 @@
   <div class="sidebar-scrim" id="sidebarScrim"></div>
 
   <main>
-    <!-- ========== 1. WELCOME VIEW (TRANG GIỚI THIỆU MỞ ĐẦU) ========== -->
-    <section id="welcomeView" class="view active">
-      <div class="welcome-container">
-        <!-- Hero Section -->
-        <div class="welcome-hero">
-          <div class="welcome-chip">
-            <span class="material-symbols-rounded">auto_awesome</span>
-            <span>Nền tảng Ôn tập Trắc nghiệm Thông minh & Đa môn học</span>
-          </div>
-          <h1 class="welcome-title">Luyện Thi Thông Minh<br><span class="gradient-text">Học Nhóm Trực Tuyến</span></h1>
-          <p class="welcome-desc">
-            Ứng dụng trắc nghiệm phong cách NotebookLM tối giản, đa môn học với giải thích chi tiết.
-            Bạn có thể tự luyện tập theo từng chương hoặc tham gia <b>Phòng học Live 10 người</b> với micro đàm thoại, thi đấu đối kháng và chat thời gian thực.
-          </p>
-          <div class="welcome-actions">
-            <button class="btn primary lg" id="welcomeStartBtn">
-              <span class="material-symbols-rounded">menu_book</span> Bắt đầu học ngay
-            </button>
-            <button class="btn tonal lg" id="welcomeLiveBtn">
-              <span class="live-dot-mini"></span>
-              <span class="material-symbols-rounded">sensors</span> Vào Phòng Live
-            </button>
-          </div>
+    <!-- ========== CẤP 1: TRANG CHỦ (HOME — DANH SÁCH MÔN HỌC GỌN GÀNG) ========== -->
+    <section id="homeView" class="view active">
+      <div class="home-page-head">
+        <div>
+          <h1 class="home-page-title">Danh mục môn học</h1>
+          <p class="home-page-sub">Chọn một môn học bên dưới để vào trang tổng quan, ôn tập tổng hợp hoặc làm đề thi thử.</p>
         </div>
+        <button class="btn tonal" id="homeLiveBtn">
+          <span class="live-dot-mini"></span>
+          <span class="material-symbols-rounded">sensors</span> Phòng học Live
+        </button>
+      </div>
 
-        <!-- 4 Tính năng nổi bật -->
-        <div class="welcome-features">
-          <div class="section-title">
-            <span class="material-symbols-rounded">verified</span>
-            <h3>Tính năng nổi bật</h3>
-          </div>
-          <div class="features-grid">
-            <div class="feature-card">
-              <div class="feature-icon"><span class="material-symbols-rounded">category</span></div>
-              <h4>Đa môn học linh hoạt</h4>
-              <p>Chuyển đổi liền mạch giữa Sinh học A1, Hóa học và các môn khác. Dễ dàng bổ sung thêm môn học mới không giới hạn.</p>
-            </div>
-            <div class="feature-card">
-              <div class="feature-icon"><span class="material-symbols-rounded">mic</span></div>
-              <h4>Đàm thoại Micro Voice</h4>
-              <p>Bật micro nói chuyện trực tiếp với bạn bè trong phòng học Live 10 người qua WebRTC Mesh độ trễ 0s không cần app ngoài.</p>
-            </div>
-            <div class="feature-card">
-              <div class="feature-icon"><span class="material-symbols-rounded">swords</span></div>
-              <h4>Thi đấu Đấu điểm (Versus)</h4>
-              <p>Mỗi bạn tự bấm máy riêng, tính điểm tốc độ và độ chính xác, nhân chuỗi đúng liên tiếp (Streak 🔥) kèm Bảng xếp hạng trực tiếp.</p>
-            </div>
-            <div class="feature-card">
-              <div class="feature-icon"><span class="material-symbols-rounded">forum</span></div>
-              <h4>Chat nổi & Đồng bộ tức thời</h4>
-              <p>Cửa sổ chat nổi nhỏ gọn và thông báo xem trước không che mất câu hỏi. Đồng bộ trạng thái học tập của cả phòng mượt mà.</p>
-            </div>
-          </div>
-        </div>
+      <div class="subject-grid" id="homeCoursesGrid">
+        <!-- Render danh sách môn học tự động từ COURSES_DATA -->
+      </div>
+    </section>
 
-        <!-- Khám phá môn học có sẵn -->
-        <div class="welcome-courses-section">
-          <div class="section-title">
+    <!-- ========== CẤP 2: TRANG TỔNG QUAN MÔN HỌC (#/course/:id) ========== -->
+    <section id="courseOverviewView" class="view">
+      <div class="view-header-nav">
+        <button class="btn ghost sm" id="overviewBackHomeBtn">
+          <span class="material-symbols-rounded">arrow_back</span> Quay lại Trang chủ
+        </button>
+        <nav class="view-breadcrumb" id="overviewBreadcrumb"></nav>
+      </div>
+
+      <div class="course-overview-hero">
+        <div class="course-overview-head">
+          <div class="course-overview-icon" id="overviewCourseIcon">
             <span class="material-symbols-rounded">school</span>
-            <h3>Các môn học sẵn sàng để bạn ôn tập:</h3>
           </div>
-          <div class="welcome-courses-grid" id="welcomeCoursesGrid">
-            <!-- Render tự động từ data.js -->
+          <div class="course-overview-info">
+            <div class="hero-chip" id="overviewCourseChip">
+              <span class="material-symbols-rounded">auto_awesome</span>
+              <span id="overviewCourseChipText">0 câu trắc nghiệm</span>
+            </div>
+            <h1 id="overviewCourseTitle">Tên môn học</h1>
+            <p id="overviewCourseDesc"></p>
           </div>
+        </div>
+        <div class="course-overview-actions">
+          <button class="btn tonal sm" id="quickLaunchLiveForSubjectBtn">
+            <span class="material-symbols-rounded">sensors</span> Mở phòng Live môn này
+          </button>
+        </div>
+      </div>
+
+      <!-- 2 Thẻ lớn chọn chế độ học tập -->
+      <div class="mode-choice-grid" id="overviewModeGrid">
+        <button class="mode-choice-card" id="goStudyModeBtn">
+          <div class="mode-choice-icon study">
+            <span class="material-symbols-rounded">menu_book</span>
+          </div>
+          <div class="mode-choice-body">
+            <span class="mode-choice-tag">Chế độ 1</span>
+            <h2>Ôn tập tổng hợp</h2>
+            <p id="overviewStudyDesc">Xem toàn bộ ngân hàng câu hỏi, lọc theo từng chương, phân trang gọn gàng và xem đáp án + giải thích ngay khi chọn.</p>
+          </div>
+          <div class="mode-choice-cta">
+            <span>Vào ôn tập</span>
+            <span class="material-symbols-rounded">arrow_forward</span>
+          </div>
+        </button>
+
+        <button class="mode-choice-card" id="goExamsModeBtn">
+          <div class="mode-choice-icon exam">
+            <span class="material-symbols-rounded">assignment_turned_in</span>
+          </div>
+          <div class="mode-choice-body">
+            <span class="mode-choice-tag">Chế độ 2</span>
+            <h2>Đề thi thử</h2>
+            <p id="overviewExamsDesc">Danh sách đề thi thử đã xáo trộn ngẫu nhiên câu hỏi và đáp án A/B/C/D. Làm bài, nộp bài chấm điểm và xem giải thích chi tiết.</p>
+          </div>
+          <div class="mode-choice-cta">
+            <span>Chọn đề thi thử</span>
+            <span class="material-symbols-rounded">arrow_forward</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Khôi phục bài làm dở nếu có -->
+      <div class="resume-card hidden" id="resumeCard">
+        <div>
+          <div class="setting-title">Bạn đang làm dở một bài</div>
+          <div class="setting-sub" id="resumeInfo"></div>
+        </div>
+        <div class="resume-actions">
+          <button class="btn ghost" id="discardBtn">Bỏ qua</button>
+          <button class="btn primary" id="resumeBtn"><span class="material-symbols-rounded">play_arrow</span> Tiếp tục</button>
         </div>
       </div>
     </section>
 
-    <!-- ========== 2. SUBJECTS VIEW (TRANG DANH MỤC BÀI HỌC ĐỘC LẬP) ========== -->
-    <section id="subjectsView" class="view">
+    <!-- ========== CẤP 3: TRANG ÔN TẬP TỔNG HỢP (#/course/:id/study) ========== -->
+    <section id="courseStudyView" class="view">
       <div class="view-header-nav">
-        <button class="btn ghost sm" id="subjectsBackWelcomeBtn">
-          <span class="material-symbols-rounded">arrow_back</span> Trang chủ
+        <button class="btn ghost sm" id="studyBackOverviewBtn">
+          <span class="material-symbols-rounded">arrow_back</span> Quay lại
         </button>
-        <span class="view-breadcrumb">/ Danh mục môn học & bài tập</span>
+        <nav class="view-breadcrumb" id="studyBreadcrumb"></nav>
       </div>
 
-      <!-- Danh mục môn học Grid -->
-      <div class="subject-section">
-        <div class="section-title">
-          <span class="material-symbols-rounded">category</span>
-          <h3>Chọn môn học:</h3>
+      <div class="subpage-head">
+        <div>
+          <h1 id="studyPageTitle">Ôn tập tổng hợp</h1>
+          <p id="studyPageSub">Chọn đáp án để xem ngay kết quả đúng/sai và phần giải thích.</p>
         </div>
-        <div class="subject-grid" id="subjectGrid"></div>
       </div>
 
-      <!-- Placeholder khi chưa chọn môn nào -->
-      <div class="empty-subject-state" id="emptySubjectPrompt">
-        <div class="empty-subject-icon">
-          <span class="material-symbols-rounded">touch_app</span>
-        </div>
-        <h3>Vui lòng chọn một môn học ở trên để xem bài học</h3>
-        <p>Nhấp vào một trong các môn học phía trên (ví dụ: <b>Sinh học A1</b> hoặc <b>Hóa học</b>) để hiển thị danh sách các chương và bắt đầu luyện tập.</p>
-      </div>
-
-      <!-- Khối chi tiết môn học (Hiện khi đã chọn môn) -->
-      <div class="subject-content-wrap hidden" id="subjectContentWrap">
-        <div class="hero" id="subjectHero">
-          <div class="hero-chip" id="subjectHeroChip">
-            <span class="material-symbols-rounded">auto_awesome</span> <span id="subjectHeroChipText">250 câu trắc nghiệm</span>
+      <div class="study-bank-toolbar">
+        <div class="study-filter-pills" id="studyFilterPills"></div>
+        <div class="study-toolbar-bottom">
+          <div class="study-search-box">
+            <span class="material-symbols-rounded">search</span>
+            <input type="text" id="studySearchInput" placeholder="Tìm theo số câu hoặc từ khóa..." autocomplete="off" />
           </div>
-          <h1 id="subjectHeroTitle">Ôn tập môn học</h1>
-          <p id="subjectHeroDesc">Chọn chương bên dưới để luyện tập cá nhân hoặc tham gia phòng Live cùng bạn bè.</p>
-          <div class="subject-hero-actions">
-            <button class="btn tonal sm" id="quickLaunchLiveForSubjectBtn">
-              <span class="material-symbols-rounded">sensors</span> Mở phòng Live môn này
+          <div class="study-page-size">
+            <label for="studyPageSizeSelect">Hiển thị:</label>
+            <select id="studyPageSizeSelect">
+              <option value="10">10 câu/trang</option>
+              <option value="15" selected>15 câu/trang</option>
+              <option value="20">20 câu/trang</option>
+            </select>
+          </div>
+          <div class="study-bank-stats" id="studyBankStats">
+            <span>Tổng: <b id="sbShowingCount">0</b></span>
+            <span class="sb-stat-good">Đúng: <b id="sbGoodCount">0</b></span>
+            <span class="sb-stat-bad">Sai: <b id="sbBadCount">0</b></span>
+          </div>
+          <div class="study-toolbar-actions">
+            <button class="btn tonal sm" id="studyLaunchQuizBtn" title="Chuyển sang làm từng câu dạng thẻ Quiz">
+              <span class="material-symbols-rounded">style</span> Làm từng câu
+            </button>
+            <button class="btn ghost sm" id="studyResetBtn" title="Xóa các đáp án đã chọn để ôn lại">
+              <span class="material-symbols-rounded">restart_alt</span> Đặt lại
             </button>
           </div>
         </div>
+      </div>
 
-        <!-- Khối 2 chế độ cho môn có ngân hàng ôn tập + đề thi thử (vd: Sinh học đại cương A1 Cuối kỳ) -->
-        <div class="dual-mode-container hidden" id="dualModeContainer">
-          <div class="dual-mode-tabs" id="dualModeTabs">
-            <button class="dual-mode-tab active" data-mode="study">
-              <span class="material-symbols-rounded">menu_book</span>
-              <div>
-                <strong>Chế độ 1: Ôn tập tổng hợp</strong>
-                <small>250 câu · Lọc theo chương & xem giải thích ngay</small>
-              </div>
-            </button>
-            <button class="dual-mode-tab" data-mode="mock">
-              <span class="material-symbols-rounded">assignment_turned_in</span>
-              <div>
-                <strong>Chế độ 2: Đề thi thử</strong>
-                <small>25 đề thi sẵn · 50 câu/đề · Chấm điểm sau khi nộp</small>
-              </div>
-            </button>
-          </div>
+      <div class="pagination-bar" id="studyPaginationTop"></div>
+      <div class="study-bank-list" id="studyBankList"></div>
+      <div class="pagination-bar" id="studyPaginationBottom"></div>
+    </section>
 
-          <!-- CHẾ ĐỘ 1: NGÂN HÀNG ÔN TẬP TỔNG HỢP 250 CÂU -->
-          <div class="dual-mode-pane active" id="dualStudyPane">
-            <div class="study-bank-toolbar">
-              <div class="study-filter-pills" id="studyFilterPills"></div>
-              <div class="study-toolbar-bottom">
-                <div class="study-search-box">
-                  <span class="material-symbols-rounded">search</span>
-                  <input type="text" id="studySearchInput" placeholder="Tìm theo số câu hoặc từ khóa..." autocomplete="off" />
-                </div>
-                <div class="study-bank-stats" id="studyBankStats">
-                  <span>Hiển thị: <b id="sbShowingCount">250</b></span>
-                  <span class="sb-stat-good">Đúng: <b id="sbGoodCount">0</b></span>
-                  <span class="sb-stat-bad">Sai: <b id="sbBadCount">0</b></span>
-                </div>
-                <div class="study-toolbar-actions">
-                  <button class="btn tonal sm" id="studyLaunchQuizBtn" title="Chuyển sang làm từng câu dạng thẻ Quiz">
-                    <span class="material-symbols-rounded">style</span> Làm từng câu
-                  </button>
-                  <button class="btn ghost sm" id="studyResetBtn" title="Xóa các đáp án đã chọn để ôn lại">
-                    <span class="material-symbols-rounded">restart_alt</span> Đặt lại
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div class="study-bank-list" id="studyBankList"></div>
-          </div>
+    <!-- ========== CẤP 4A: TRANG DANH SÁCH ĐỀ THI THỬ (#/course/:id/exams) ========== -->
+    <section id="courseExamsView" class="view">
+      <div class="view-header-nav">
+        <button class="btn ghost sm" id="examsBackOverviewBtn">
+          <span class="material-symbols-rounded">arrow_back</span> Quay lại
+        </button>
+        <nav class="view-breadcrumb" id="examsBreadcrumb"></nav>
+      </div>
 
-          <!-- CHẾ ĐỘ 2: DANH SÁCH 25 ĐỀ THI THỬ (MỖI ĐỀ 50 CÂU) -->
-          <div class="dual-mode-pane" id="dualMockPane">
-            <div class="mock-exam-intro">
-              <span class="material-symbols-rounded">fact_check</span>
-              <div>
-                <strong>Bộ 25 Đề Thi Thử Chuẩn Hóa (50 câu / đề)</strong>
-                <p>Mỗi đề được xáo trộn ngẫu nhiên từ ngân hàng 250 câu hỏi (cân đối 5 chương: 6, 8, 9, 10, 11) và xáo trộn sẵn thứ tự đáp án A/B/C/D. Đáp án & giải thích chi tiết sẽ hiển thị sau khi bạn bấm <b>Nộp bài</b>.</p>
-              </div>
-            </div>
-            <div class="mock-exam-grid" id="mockExamGrid"></div>
-          </div>
-        </div>
-
-        <!-- Khối chuẩn cho các môn thông thường -->
-        <div id="standardSubjectSection">
-          <div class="section-title">
-            <span class="material-symbols-rounded">menu_book</span>
-            <h3 id="chapterSectionTitle">Các chương của môn:</h3>
-          </div>
-          <div class="chapter-grid" id="chapterGrid"></div>
-
-          <div class="settings-card">
-            <h3><span class="material-symbols-rounded">tune</span> Tùy chọn luyện tập</h3>
-            <div class="setting-row">
-              <div>
-                <div class="setting-title">Xáo trộn thứ tự câu hỏi</div>
-                <div class="setting-sub">Các câu hỏi sẽ xuất hiện theo thứ tự ngẫu nhiên</div>
-              </div>
-              <label class="switch"><input type="checkbox" id="optShuffleQ" checked /><span></span></label>
-            </div>
-            <div class="setting-row">
-              <div>
-                <div class="setting-title">Xáo trộn đáp án A/B/C/D</div>
-                <div class="setting-sub">Vị trí các đáp án được đảo ngẫu nhiên</div>
-              </div>
-              <label class="switch"><input type="checkbox" id="optShuffleA" /><span></span></label>
-            </div>
-            <div class="setting-row">
-              <div>
-                <div class="setting-title">Số câu mỗi lượt</div>
-                <div class="setting-sub">Giới hạn số câu để luyện nhanh</div>
-              </div>
-              <div class="segmented" id="optCount">
-                <button data-v="10">10</button>
-                <button data-v="20">20</button>
-                <button data-v="40">40</button>
-                <button data-v="0" class="on">Tất cả</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="resume-card hidden" id="resumeCard">
-          <div>
-            <div class="setting-title">Bạn đang làm dở một bài</div>
-            <div class="setting-sub" id="resumeInfo"></div>
-          </div>
-          <div class="resume-actions">
-            <button class="btn ghost" id="discardBtn">Bỏ qua</button>
-            <button class="btn primary" id="resumeBtn"><span class="material-symbols-rounded">play_arrow</span> Tiếp tục</button>
-          </div>
+      <div class="subpage-head">
+        <div>
+          <h1 id="examsPageTitle">Danh sách Đề thi thử</h1>
+          <p id="examsPageSub">Mỗi đề được xáo trộn ngẫu nhiên câu hỏi và thứ tự đáp án A/B/C/D. Đáp án & giải thích chi tiết sẽ hiển thị sau khi nộp bài.</p>
         </div>
       </div>
+
+      <div class="mock-exam-grid" id="mockExamGrid"></div>
     </section>
 
     <!-- ========== 3. LIVE LOBBY VIEW (TRANG SẢNH PHÒNG LIVE ĐỘC LẬP) ========== -->
@@ -430,8 +369,14 @@
       </div>
     </section>
 
-    <!-- ========== QUIZ ========== -->
+    <!-- ========== QUIZ / CẤP 4B: TRANG LÀM BÀI THI THỬ ========== -->
     <section id="quizView" class="view">
+      <div class="view-header-nav" id="quizBreadcrumbNav">
+        <button class="btn ghost sm" id="quizBackBtn">
+          <span class="material-symbols-rounded">arrow_back</span> Quay lại
+        </button>
+        <nav class="view-breadcrumb" id="quizBreadcrumb"></nav>
+      </div>
       <div class="quiz-wrap">
         <!-- Live Room Status Bar (Active when in Live mode) -->
         <div class="live-room-bar hidden" id="liveRoomBar">
@@ -617,6 +562,12 @@
 
     <!-- ========== RESULT ========== -->
     <section id="resultView" class="view">
+      <div class="view-header-nav" id="resultBreadcrumbNav">
+        <button class="btn ghost sm" id="resultBackBtn">
+          <span class="material-symbols-rounded">arrow_back</span> Quay lại
+        </button>
+        <nav class="view-breadcrumb" id="resultBreadcrumb"></nav>
+      </div>
       <div class="result-wrap">
         <div class="result-card">
           <div class="ring" id="ring">

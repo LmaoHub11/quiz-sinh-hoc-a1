@@ -182,12 +182,13 @@
     // Best scores map: key -> { score, total, pct }
     highScores: JSON.parse(localStorage.getItem('sh_highscores') || '{}'),
 
-    // Dual Mode & Mock Exam State (Sinh học đại cương A1 Cuối kỳ)
+    // Dual Mode & Mock Exam State (Áp dụng đồng bộ cho mọi môn học)
     examMode: false,
     activeMockExamId: null,
-    dualModeTab: 'study', // 'study' | 'mock'
     studyBankFilter: 'all', // 'all' | chapterId
     studyBankSearch: '',
+    studyBankPage: 1,
+    studyBankPageSize: 15,
     studyBankAnswers: {} // `${courseId}_${q.n}` -> { selectedIdx, isCorrect }
   };
 
@@ -966,26 +967,19 @@
       if (closeBtn) closeBtn.addEventListener('click', () => this.toggle(false));
       if (scrim) scrim.addEventListener('click', () => this.toggle(false));
 
-      // Nút Trang chủ và Danh mục trên Sidebar
+      // Nút Trang chủ trên Sidebar
       const sidebarHomeBtn = document.getElementById('sidebarHomeBtn');
-      const sidebarSubjectsBtn = document.getElementById('sidebarSubjectsBtn');
       if (sidebarHomeBtn) {
         sidebarHomeBtn.addEventListener('click', () => {
           this.toggle(false);
-          App.switchView('welcome');
-        });
-      }
-      if (sidebarSubjectsBtn) {
-        sidebarSubjectsBtn.addEventListener('click', () => {
-          this.toggle(false);
-          App.switchView('subjects');
+          Router.navigate('/');
         });
       }
 
       // Nút Phòng Live trên Sidebar & Topbar
       const goToLive = () => {
         this.toggle(false);
-        App.switchView('liveLobby');
+        Router.navigate('/live');
       };
 
       if (quickLiveBtn) quickLiveBtn.addEventListener('click', goToLive);
@@ -1041,13 +1035,8 @@
         btn.addEventListener('click', () => {
           const sId = btn.dataset.subjectId;
           if (sId) {
-            State.currentSubjectId = sId;
-            App.switchView('subjects');
-            App.renderSubjects();
             this.toggle(false);
-            showToast(`Đã chọn môn: ${App.getCurrentCourse()?.title}`);
-            const wrap = document.getElementById('subjectContentWrap');
-            if (wrap) wrap.scrollIntoView({ behavior: 'smooth' });
+            Router.navigate(`/course/${sId}`);
           }
         });
       });
@@ -1524,9 +1513,10 @@
             App.updateDrawerGrid();
             QuestionTimer.start(State.liveTimerSeconds);
           } else if (!msg.reconnected) {
-            App.switchView('subjects');
-            App.renderSubjects();
-            showToast(`Đã vào phòng ${msg.roomId}! Hãy chọn 1 chương bên dưới để bắt đầu.`);
+            const cId = State.currentSubjectId || (window.COURSES_DATA && window.COURSES_DATA[0]?.id);
+            if (cId) Router.navigate(`/course/${cId}/study`);
+            else Router.navigate('/');
+            showToast(`Đã vào phòng ${msg.roomId}! Hãy bấm "Làm từng câu" để bắt đầu cùng nhóm.`);
           }
           break;
         }
@@ -2306,9 +2296,222 @@
     });
   };
 
+  // --- Auto-generate Deterministic Pre-Shuffled Mock Exams for ALL Courses ---
+  function hashCourseSeed(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(seed) {
+    return function () {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function seededShuffle(arr, rng) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function ensureAllCoursesMockExams() {
+    const courses = window.COURSES_DATA || window.SUBJECTS_DATA || [];
+    courses.forEach(course => {
+      if (Array.isArray(course.mockExams) && course.mockExams.length > 0) return;
+
+      const allQs = [];
+      (course.chapters || []).forEach((ch, chIdx) => {
+        (ch.questions || []).forEach((q, qIdx) => {
+          // Ensure unique key per question across chapters
+          const uid = (q.n !== undefined && allQs.every(x => x.n !== q.n)) ? q.n : (chIdx * 1000 + qIdx + 1);
+          if (q._uid === undefined) q._uid = uid;
+          allQs.push({ q, ch, uid: q._uid });
+        });
+      });
+
+      const totalQ = allQs.length;
+      if (totalQ === 0) {
+        course.mockExams = [];
+        return;
+      }
+
+      const rng = mulberry32(hashCourseSeed(course.id || course.title || 'course'));
+      const numExams = totalQ >= 50 ? 25 : Math.min(10, Math.max(3, totalQ));
+      const perExam = Math.min(50, totalQ);
+      const exams = [];
+
+      for (let eIdx = 1; eIdx <= numExams; eIdx++) {
+        let picked = [];
+        if (course.chapters.length > 1 && totalQ >= perExam) {
+          // Sample balanced across chapters when possible
+          const baseQuota = Math.floor(perExam / course.chapters.length);
+          const usedUids = new Set();
+          course.chapters.forEach(ch => {
+            const shuffled = seededShuffle(ch.questions, rng);
+            const take = Math.min(baseQuota, shuffled.length);
+            for (let i = 0; i < take; i++) {
+              picked.push(shuffled[i]);
+              usedUids.add(shuffled[i]._uid);
+            }
+          });
+          if (picked.length < perExam) {
+            const remaining = seededShuffle(
+              allQs.filter(x => !usedUids.has(x.uid)).map(x => x.q),
+              rng
+            );
+            picked = picked.concat(remaining.slice(0, perExam - picked.length));
+          }
+        } else {
+          picked = seededShuffle(allQs.map(x => x.q), rng).slice(0, perExam);
+        }
+
+        picked = seededShuffle(picked, rng).map(q => ({
+          n: q._uid,
+          p: seededShuffle([0, 1, 2, 3].slice(0, q.o.length), rng)
+        }));
+
+        exams.push({
+          id: `${course.id}_de_${eIdx}`,
+          num: eIdx,
+          title: `Đề thi thử số ${eIdx}`,
+          questionCount: picked.length,
+          items: picked
+        });
+      }
+
+      course.mockExams = exams;
+    });
+  }
+
+  // --- Unified 4-Level SPA Hash Router ---
+  // Routes:
+  //   #/                              -> Cấp 1: Trang chủ (Danh sách môn học)
+  //   #/course/:courseId              -> Cấp 2: Trang tổng quan môn học (2 thẻ chế độ)
+  //   #/course/:courseId/study        -> Cấp 3: Trang Ôn tập tổng hợp (Lọc chương + Phân trang)
+  //   #/course/:courseId/exams        -> Cấp 4A: Trang Danh sách Đề thi thử
+  //   #/course/:courseId/exam/:examId -> Cấp 4B: Trang Làm bài thi thử
+  //   #/live                          -> Sảnh Phòng Live 10 người
+  const Router = {
+    currentPath: '/',
+
+    init() {
+      window.addEventListener('hashchange', () => this.resolve());
+      this.resolve();
+    },
+
+    navigate(path, replace = false) {
+      const normalized = path.startsWith('/') ? path : '/' + path;
+      const targetHash = '#' + normalized;
+      if (window.location.hash === targetHash) {
+        this.resolve();
+        return;
+      }
+      if (replace) {
+        window.location.replace(targetHash);
+      } else {
+        window.location.hash = targetHash;
+      }
+    },
+
+    getPath() {
+      const raw = window.location.hash || '#/';
+      const cleaned = raw.replace(/^#/, '') || '/';
+      return cleaned.startsWith('/') ? cleaned : '/' + cleaned;
+    },
+
+    resolve() {
+      const path = this.getPath();
+      this.currentPath = path;
+      const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+
+      // #/ -> Cấp 1: Trang chủ
+      if (parts.length === 0) {
+        State.examMode = false;
+        State.activeMockExamId = null;
+        App.syncQuizModeUI();
+        App.switchView('home');
+        return;
+      }
+
+      // #/live -> Sảnh Phòng Live
+      if (parts[0] === 'live') {
+        State.examMode = false;
+        App.syncQuizModeUI();
+        App.switchView('liveLobby');
+        return;
+      }
+
+      // #/course/:courseId[/study | /exams | /exam/:examId]
+      if (parts[0] === 'course' && parts[1]) {
+        const courseId = parts[1];
+        const courses = window.COURSES_DATA || window.SUBJECTS_DATA || [];
+        const course = courses.find(c => c.id === courseId);
+        if (!course) {
+          this.navigate('/', true);
+          return;
+        }
+
+        if (State.currentSubjectId !== course.id) {
+          State.currentSubjectId = course.id;
+          State.studyBankFilter = 'all';
+          State.studyBankSearch = '';
+          State.studyBankPage = 1;
+        }
+        Sidebar.renderSubjectList();
+
+        // Cấp 2: Tổng quan môn học
+        if (parts.length === 2) {
+          State.examMode = false;
+          State.activeMockExamId = null;
+          App.syncQuizModeUI();
+          App.switchView('courseOverview');
+          return;
+        }
+
+        // Cấp 3: Trang Ôn tập tổng hợp
+        if (parts[2] === 'study') {
+          State.examMode = false;
+          State.activeMockExamId = null;
+          App.syncQuizModeUI();
+          App.switchView('courseStudy');
+          return;
+        }
+
+        // Cấp 4A: Trang Danh sách Đề thi thử
+        if (parts[2] === 'exams') {
+          State.examMode = false;
+          State.activeMockExamId = null;
+          App.syncQuizModeUI();
+          App.switchView('courseExams');
+          return;
+        }
+
+        // Cấp 4B: Trang Làm bài thi thử (route riêng theo từng đề)
+        if (parts[2] === 'exam' && parts[3]) {
+          App.startMockExam(parts[3], true);
+          return;
+        }
+      }
+
+      // Fallback về Trang chủ
+      this.navigate('/', true);
+    }
+  };
+
   // --- Main Controller ---
   const App = {
     init() {
+      ensureAllCoursesMockExams();
       this.applyTheme(State.theme);
       Sound.updateIcons();
       Sidebar.init();
@@ -2317,12 +2520,9 @@
       LiveLobby.init();
       VoiceChat.init();
       AdminPanel.init();
-      this.renderWelcome();
-      this.renderSubjects();
-      this.switchView('welcome');
       this.bindEvents();
-      this.checkResumeState();
       LiveRoom.init();
+      Router.init();
     },
 
     applyTheme(theme) {
@@ -2340,6 +2540,19 @@
       this.applyTheme(next);
     },
 
+    renderBreadcrumb(elId, crumbs) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.innerHTML = crumbs.map((c, idx) => {
+        const isLast = idx === crumbs.length - 1;
+        const sep = idx > 0 ? '<span class="bc-sep">/</span>' : '';
+        if (isLast || !c.path) {
+          return `${sep}<span class="bc-current">${c.label}</span>`;
+        }
+        return `${sep}<a class="bc-link" href="#${c.path}">${c.label}</a>`;
+      }).join('');
+    },
+
     switchView(viewName) {
       State.currentView = viewName;
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -2347,19 +2560,24 @@
       if (target) target.classList.add('active');
 
       const navHome = document.getElementById('navHomeBtn');
-      const navSubjects = document.getElementById('navSubjectsBtn');
       const navLive = document.getElementById('navLiveLobbyBtn');
-
-      if (navHome) navHome.classList.toggle('active', viewName === 'welcome');
-      if (navSubjects) navSubjects.classList.toggle('active', viewName === 'subjects');
+      if (navHome) navHome.classList.toggle('active', viewName === 'home' || viewName.startsWith('course'));
       if (navLive) navLive.classList.toggle('active', viewName === 'liveLobby');
 
-      if (viewName === 'welcome') {
-        this.renderWelcome();
-      } else if (viewName === 'subjects') {
-        this.renderSubjects();
+      if (viewName === 'home') {
+        this.renderHome();
+      } else if (viewName === 'courseOverview') {
+        this.renderCourseOverview();
+      } else if (viewName === 'courseStudy') {
+        this.renderCourseStudy();
+      } else if (viewName === 'courseExams') {
+        this.renderCourseExams();
       } else if (viewName === 'liveLobby') {
         LiveLobby.fetchActiveRooms();
+      } else if (viewName === 'quiz') {
+        this.renderQuizBreadcrumb();
+      } else if (viewName === 'result') {
+        this.renderResultBreadcrumb();
       }
 
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2371,233 +2589,165 @@
       return courses.find(c => c.id === State.currentSubjectId) || null;
     },
 
-    renderWelcome() {
-      const grid = document.getElementById('welcomeCoursesGrid');
+    // --- CẤP 1: TRANG CHỦ (HOME) ---
+    renderHome() {
+      Sidebar.renderSubjectList();
+      const grid = document.getElementById('homeCoursesGrid');
+      const topbarBrandSub = document.getElementById('topbarBrandSub');
+      if (topbarBrandSub) topbarBrandSub.textContent = 'Đa môn học · Ôn tập & Thi thử';
       if (!grid) return;
+
       const courses = window.COURSES_DATA || window.SUBJECTS_DATA || [];
       let html = '';
       courses.forEach(c => {
         const totalQ = c.chapters.reduce((sum, ch) => sum + ch.questions.length, 0);
+        const examCount = (c.mockExams || []).length;
         html += `
-          <div class="course-preview-card" data-course-id="${c.id}">
-            <div class="course-preview-top">
-              <div class="course-preview-icon" style="color:${c.color || 'var(--primary)'}">
+          <div class="subject-card" data-subject-id="${c.id}">
+            <div class="subject-card-head">
+              <div class="subject-icon-box" style="color: ${c.color || 'var(--primary)'}">
                 <span class="material-symbols-rounded">${c.icon || 'school'}</span>
               </div>
-              <div class="course-preview-info">
-                <h4>${c.title}</h4>
-                <p>${c.description || ''}</p>
-              </div>
+              <span class="subject-badge">Mở môn học →</span>
             </div>
-            <div class="course-preview-bottom">
-              <div class="course-preview-stats">
+            <div class="subject-card-name">${c.title}</div>
+            <div class="subject-card-desc">${c.description || ''}</div>
+            <div class="subject-card-meta">
+              <div class="subject-card-stats">
+                <span class="material-symbols-rounded" style="font-size:16px;">library_books</span>
+                <span>${c.chapters.length} chương</span>
+              </div>
+              <div class="subject-card-stats">
                 <span class="material-symbols-rounded" style="font-size:16px;">quiz</span>
-                <span>${c.chapters.length} chương · ${totalQ} câu</span>
+                <span>${totalQ} câu</span>
               </div>
-              <button class="btn outline sm start-course-btn" data-course-id="${c.id}">
-                Học môn này <span class="material-symbols-rounded">arrow_forward</span>
-              </button>
+              <div class="subject-card-stats">
+                <span class="material-symbols-rounded" style="font-size:16px;">assignment_turned_in</span>
+                <span>${examCount} đề thi</span>
+              </div>
             </div>
           </div>
         `;
       });
-      grid.innerHTML = html;
 
-      grid.querySelectorAll('.course-preview-card').forEach(card => {
-        card.addEventListener('click', () => {
-          const cId = card.dataset.courseId;
-          if (cId) {
-            State.currentSubjectId = cId;
-            App.switchView('subjects');
-            App.renderSubjects();
-            showToast(`Đã chọn môn: ${App.getCurrentCourse()?.title}`);
-            const wrap = document.getElementById('subjectContentWrap');
-            if (wrap) wrap.scrollIntoView({ behavior: 'smooth' });
-          }
-        });
-      });
-    },
-
-    renderHome() {
-      this.renderSubjects();
-    },
-
-    // --- Subjects View & Chapter selection ---
-    renderSubjects() {
-      Sidebar.renderSubjectList();
-      const subjectGrid = document.getElementById('subjectGrid');
-      const courses = window.COURSES_DATA || window.SUBJECTS_DATA || [];
-      const current = this.getCurrentCourse();
-
-      // 1. Render Subject Selector Cards
-      if (subjectGrid && courses.length > 0) {
-        let sHtml = '';
-        courses.forEach(c => {
-          const isActive = current && c.id === current.id;
-          const totalQ = c.chapters.reduce((sum, ch) => sum + ch.questions.length, 0);
-          sHtml += `
-            <div class="subject-card ${isActive ? 'active' : ''}" data-subject-id="${c.id}">
-              <div class="subject-card-head">
-                <div class="subject-icon-box" style="color: ${c.color || 'var(--primary)'}">
-                  <span class="material-symbols-rounded">${c.icon || 'school'}</span>
-                </div>
-                <span class="subject-badge ${isActive ? 'active-indicator' : ''}">
-                  ${isActive ? '✓ Đang chọn' : 'Nhấp để chọn'}
-                </span>
-              </div>
-              <div class="subject-card-name">${c.title}</div>
-              <div class="subject-card-desc">${c.description || ''}</div>
-              <div class="subject-card-meta">
-                <div class="subject-card-stats">
-                  <span class="material-symbols-rounded" style="font-size:16px;">library_books</span>
-                  <span>${c.chapters.length} chương</span>
-                </div>
-                <div class="subject-card-stats">
-                  <span class="material-symbols-rounded" style="font-size:16px;">quiz</span>
-                  <span>${totalQ} câu</span>
-                </div>
-              </div>
-            </div>
-          `;
-        });
-
-        // Thẻ "+ Thêm môn học khác"
-        sHtml += `
-          <div class="subject-card add-card" id="openAddSubjectBtn" title="Xem hướng dẫn thêm môn học mới">
-            <span class="material-symbols-rounded">add_circle</span>
-            <b>+ Thêm môn học khác</b>
-            <span>Tạo thêm đề thi môn mới dễ dàng</span>
-          </div>
-        `;
-        subjectGrid.innerHTML = sHtml;
-      }
-
-      const emptyPrompt = document.getElementById('emptySubjectPrompt');
-      const contentWrap = document.getElementById('subjectContentWrap');
-      const topbarBrandSub = document.getElementById('topbarBrandSub');
-
-      if (!current) {
-        // CHƯA CHỌN MÔN: Ẩn phần chi tiết bên dưới, hiện ô hướng dẫn
-        if (emptyPrompt) emptyPrompt.classList.remove('hidden');
-        if (contentWrap) contentWrap.classList.add('hidden');
-        if (topbarBrandSub) topbarBrandSub.textContent = 'Chọn môn học để bắt đầu';
-        return;
-      }
-
-      // ĐÃ CHỌN MÔN: Hiện phần chi tiết bên dưới
-      if (emptyPrompt) emptyPrompt.classList.add('hidden');
-      if (contentWrap) contentWrap.classList.remove('hidden');
-
-      // 2. Update Hero & Titles
-      const totalQ = current.chapters.reduce((sum, ch) => sum + ch.questions.length, 0);
-      const heroChipText = document.getElementById('subjectHeroChipText');
-      const heroTitle = document.getElementById('subjectHeroTitle');
-      const heroDesc = document.getElementById('subjectHeroDesc');
-      const chSectionTitle = document.getElementById('chapterSectionTitle');
-
-      if (heroChipText) heroChipText.textContent = current.hasDualModes
-        ? `${totalQ} câu trắc nghiệm · ${current.chapters.length} chương · ${(current.mockExams || []).length} đề thi thử`
-        : `${totalQ} câu trắc nghiệm · ${current.chapters.length} chương`;
-      if (heroTitle) heroTitle.textContent = `Ôn tập ${current.title}`;
-      if (heroDesc) heroDesc.innerHTML = current.hasDualModes
-        ? `Chọn <b>Chế độ 1 (Ôn tập tổng hợp 250 câu)</b> để luyện trực tiếp theo từng chương hoặc <b>Chế độ 2 (25 Đề thi thử 50 câu)</b> để thi thử và chấm điểm.`
-        : `Chọn chương của <b>${current.title}</b> để luyện tập hoặc tham gia <b>Phòng học Live 10 người</b> để học cùng bạn bè.`;
-      if (chSectionTitle) chSectionTitle.textContent = `Các chương của môn ${current.title}:`;
-      if (topbarBrandSub) topbarBrandSub.textContent = `Môn hiện tại: ${current.title}`;
-
-      const dualContainer = document.getElementById('dualModeContainer');
-      const stdSection = document.getElementById('standardSubjectSection');
-
-      if (current.hasDualModes) {
-        if (dualContainer) dualContainer.classList.remove('hidden');
-        if (stdSection) stdSection.classList.add('hidden');
-        this.renderDualMode(current);
-        return;
-      } else {
-        if (dualContainer) dualContainer.classList.add('hidden');
-        if (stdSection) stdSection.classList.remove('hidden');
-      }
-
-      // 3. Render Chapters of current subject
-      const chapterGrid = document.getElementById('chapterGrid');
-      if (!chapterGrid) return;
-      let html = '';
-
-      // Card for "Tất cả các chương"
-      const allScoreKey = `${current.id}_all`;
-      const allBest = State.highScores[allScoreKey] || State.highScores['all'];
       html += `
-        <button class="chapter all" data-id="all">
-          <div class="ch-icon"><span class="material-symbols-rounded">stars</span></div>
-          <h4>Tất cả câu hỏi (${current.title})</h4>
-          <div class="ch-meta">
-            <span>Toàn bộ ${totalQ} câu</span>
-            ${allBest ? `<span class="ch-best">Điểm cao: ${allBest.score}/${allBest.total} (${allBest.pct}%)</span>` : ''}
-          </div>
-        </button>
+        <div class="subject-card add-card" id="openAddSubjectBtn" title="Xem hướng dẫn thêm môn học mới">
+          <span class="material-symbols-rounded">add_circle</span>
+          <b>+ Thêm môn học khác</b>
+          <span>Tạo thêm đề thi môn mới dễ dàng</span>
+        </div>
       `;
-
-      // Cards for each chapter
-      current.chapters.forEach(ch => {
-        const scoreKey = `${current.id}_${ch.id}`;
-        const best = State.highScores[scoreKey] || State.highScores[ch.id];
-        html += `
-          <button class="chapter" data-id="${ch.id}">
-            <div class="ch-icon"><span class="material-symbols-rounded">${current.icon || 'science'}</span></div>
-            <h4>${ch.title}</h4>
-            <div class="ch-meta">
-              <span>${ch.questions.length} câu hỏi</span>
-              ${best ? `<span class="ch-best">${best.score}/${best.total} (${best.pct}%)</span>` : ''}
-            </div>
-          </button>
-        `;
-      });
-
-      chapterGrid.innerHTML = html;
+      grid.innerHTML = html;
     },
 
-    // --- Dual Mode: Chế độ 1 (Ngân hàng 250 câu) & Chế độ 2 (25 Đề thi thử) ---
-    renderDualMode(course) {
-      if (!course) return;
-      // Sync active tab buttons & panes
-      document.querySelectorAll('#dualModeTabs .dual-mode-tab').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.mode === State.dualModeTab);
-      });
-      const studyPane = document.getElementById('dualStudyPane');
-      const mockPane = document.getElementById('dualMockPane');
-      if (studyPane) studyPane.classList.toggle('active', State.dualModeTab === 'study');
-      if (mockPane) mockPane.classList.toggle('active', State.dualModeTab === 'mock');
+    // --- CẤP 2: TRANG TỔNG QUAN MÔN HỌC ---
+    renderCourseOverview() {
+      const course = this.getCurrentCourse();
+      if (!course) {
+        Router.navigate('/', true);
+        return;
+      }
+
+      const totalQ = course.chapters.reduce((s, ch) => s + ch.questions.length, 0);
+      const examCount = (course.mockExams || []).length;
+      const qPerExam = examCount > 0 ? course.mockExams[0].questionCount : 0;
+
+      this.renderBreadcrumb('overviewBreadcrumb', [
+        { label: 'Trang chủ', path: '/' },
+        { label: course.title }
+      ]);
+
+      const topbarBrandSub = document.getElementById('topbarBrandSub');
+      if (topbarBrandSub) topbarBrandSub.textContent = course.title;
+
+      const iconBox = document.getElementById('overviewCourseIcon');
+      if (iconBox) {
+        iconBox.style.color = course.color || 'var(--primary)';
+        iconBox.innerHTML = `<span class="material-symbols-rounded">${course.icon || 'school'}</span>`;
+      }
+      const chipText = document.getElementById('overviewCourseChipText');
+      if (chipText) chipText.textContent = `${totalQ} câu trắc nghiệm · ${course.chapters.length} chương · ${examCount} đề thi thử`;
+
+      const titleEl = document.getElementById('overviewCourseTitle');
+      if (titleEl) titleEl.textContent = course.title;
+
+      const descEl = document.getElementById('overviewCourseDesc');
+      if (descEl) descEl.textContent = course.description || '';
+
+      const studyDescEl = document.getElementById('overviewStudyDesc');
+      if (studyDescEl) {
+        studyDescEl.textContent = `Toàn bộ ${totalQ} câu hỏi${course.chapters.length > 1 ? ` (${course.chapters.length} chương)` : ''}, phân trang gọn gàng. Chọn đáp án xem kết quả đúng/sai và giải thích ngay lập tức.`;
+      }
+
+      const examsDescEl = document.getElementById('overviewExamsDesc');
+      if (examsDescEl) {
+        examsDescEl.textContent = `${examCount} đề thi thử tạo sẵn (${qPerExam} câu/đề), xáo trộn ngẫu nhiên câu hỏi và đáp án A/B/C/D. Nộp bài chấm điểm và xem giải thích chi tiết.`;
+      }
+
+      this.checkResumeState();
+    },
+
+    // --- CẤP 3: TRANG ÔN TẬP TỔNG HỢP (LỌC CHƯƠNG + PHÂN TRANG) ---
+    renderCourseStudy() {
+      const course = this.getCurrentCourse();
+      if (!course) {
+        Router.navigate('/', true);
+        return;
+      }
+
+      this.renderBreadcrumb('studyBreadcrumb', [
+        { label: 'Trang chủ', path: '/' },
+        { label: course.title, path: `/course/${course.id}` },
+        { label: 'Ôn tập tổng hợp' }
+      ]);
+
+      const titleEl = document.getElementById('studyPageTitle');
+      if (titleEl) titleEl.textContent = `Ôn tập tổng hợp — ${course.title}`;
+
+      const searchInput = document.getElementById('studySearchInput');
+      if (searchInput && searchInput.value !== State.studyBankSearch) {
+        searchInput.value = State.studyBankSearch;
+      }
+      const pageSizeSel = document.getElementById('studyPageSizeSelect');
+      if (pageSizeSel) pageSizeSel.value = String(State.studyBankPageSize);
 
       this.renderStudyBank(course);
-      this.renderMockExamGrid(course);
     },
 
     renderStudyBank(course) {
+      if (!course) return;
       const pillsEl = document.getElementById('studyFilterPills');
       const listEl = document.getElementById('studyBankList');
       if (!pillsEl || !listEl) return;
 
       const totalQ = course.chapters.reduce((s, c) => s + c.questions.length, 0);
 
-      // 1. Render chapter filter pills
-      let pillsHtml = `<button class="study-filter-pill ${State.studyBankFilter === 'all' ? 'active' : ''}" data-ch="all">Tất cả (${totalQ})</button>`;
-      course.chapters.forEach(ch => {
-        const isActive = State.studyBankFilter === ch.id;
-        pillsHtml += `<button class="study-filter-pill ${isActive ? 'active' : ''}" data-ch="${ch.id}">${ch.short} (${ch.questions.length})</button>`;
-      });
-      pillsEl.innerHTML = pillsHtml;
+      // 1. Render chapter filter pills (ẩn nếu môn chỉ có 1 chương)
+      if (course.chapters.length > 1) {
+        pillsEl.classList.remove('hidden');
+        let pillsHtml = `<button class="study-filter-pill ${State.studyBankFilter === 'all' ? 'active' : ''}" data-ch="all">Tất cả (${totalQ})</button>`;
+        course.chapters.forEach(ch => {
+          const isActive = State.studyBankFilter === ch.id;
+          pillsHtml += `<button class="study-filter-pill ${isActive ? 'active' : ''}" data-ch="${ch.id}">${ch.short || ch.title} (${ch.questions.length})</button>`;
+        });
+        pillsEl.innerHTML = pillsHtml;
+      } else {
+        pillsEl.classList.add('hidden');
+        pillsEl.innerHTML = '';
+      }
 
       // 2. Collect filtered questions
       const keyword = (State.studyBankSearch || '').trim().toLowerCase();
       const filtered = [];
-      course.chapters.forEach(ch => {
+      course.chapters.forEach((ch, chIdx) => {
         if (State.studyBankFilter !== 'all' && ch.id !== State.studyBankFilter) return;
-        ch.questions.forEach(q => {
+        ch.questions.forEach((q, qIdx) => {
+          const uid = q._uid !== undefined ? q._uid : (q.n !== undefined ? q.n : chIdx * 1000 + qIdx + 1);
           if (keyword) {
             const hay = `câu ${q.n} ${q.q} ${q.o.join(' ')} ${q.exp || ''}`.toLowerCase();
             if (!hay.includes(keyword)) return;
           }
-          filtered.push({ ...q, _chShort: ch.short, _chTitle: ch.title });
+          filtered.push({ ...q, _uid: uid, _chShort: ch.short || ch.title, _chTitle: ch.title });
         });
       });
 
@@ -2605,8 +2755,7 @@
       let goodCount = 0;
       let badCount = 0;
       filtered.forEach(q => {
-        const key = `${course.id}_${q.n}`;
-        const ans = State.studyBankAnswers[key];
+        const ans = State.studyBankAnswers[`${course.id}_${q._uid}`];
         if (ans) {
           if (ans.isCorrect) goodCount++;
           else badCount++;
@@ -2619,16 +2768,30 @@
       if (goodEl) goodEl.textContent = goodCount;
       if (badEl) badEl.textContent = badCount;
 
-      // 4. Render question cards
-      if (filtered.length === 0) {
+      // 4. Pagination calculation
+      const pageSize = State.studyBankPageSize || 15;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      if (State.studyBankPage > totalPages) State.studyBankPage = totalPages;
+      if (State.studyBankPage < 1) State.studyBankPage = 1;
+
+      const startIdx = (State.studyBankPage - 1) * pageSize;
+      const endIdx = Math.min(filtered.length, startIdx + pageSize);
+      const pageItems = filtered.slice(startIdx, endIdx);
+
+      this.renderPagination('studyPaginationTop', State.studyBankPage, totalPages, startIdx + 1, endIdx, filtered.length);
+      this.renderPagination('studyPaginationBottom', State.studyBankPage, totalPages, startIdx + 1, endIdx, filtered.length);
+
+      // 5. Render current page cards
+      if (pageItems.length === 0) {
         listEl.innerHTML = `<div class="rv-empty">Không tìm thấy câu hỏi nào khớp với bộ lọc hiện tại.</div>`;
         return;
       }
 
       const letters = ['A', 'B', 'C', 'D'];
-      const chunks = filtered.map(q => {
-        const key = `${course.id}_${q.n}`;
+      const chunks = pageItems.map((q, idxOnPage) => {
+        const key = `${course.id}_${q._uid}`;
         const ans = State.studyBankAnswers[key];
+        const displayNum = q.n || (startIdx + idxOnPage + 1);
         const optsHtml = q.o.map((optText, idx) => {
           let cls = 'sb-opt';
           let disabledAttr = '';
@@ -2638,7 +2801,7 @@
             else if (idx === ans.selectedIdx) cls += ' wrong';
           }
           return `
-            <button class="${cls}" data-qn="${q.n}" data-opt="${idx}" ${disabledAttr}>
+            <button class="${cls}" data-uid="${q._uid}" data-opt="${idx}" ${disabledAttr}>
               <span class="sb-opt-letter">${letters[idx]}</span>
               <span>${optText}</span>
             </button>
@@ -2654,15 +2817,15 @@
                 <span class="material-symbols-rounded" style="font-size:18px;">${isOk ? 'check_circle' : 'cancel'}</span>
                 <span>${isOk ? 'Chính xác!' : `Chưa chính xác — Đáp án đúng là ${letters[q.a]}`}</span>
               </div>
-              <div><b>Giải thích:</b> ${q.exp || ''}</div>
+              ${q.exp ? `<div><b>Giải thích:</b> ${q.exp}</div>` : ''}
             </div>
           `;
         }
 
         return `
-          <div class="sb-card" data-card-qn="${q.n}">
+          <div class="sb-card" data-card-uid="${q._uid}">
             <div class="sb-card-head">
-              <span class="sb-q-num">Câu ${q.n}</span>
+              <span class="sb-q-num">Câu ${displayNum}</span>
               <span class="sb-ch-tag">${q._chShort}</span>
             </div>
             <div class="sb-q-text">${q.q}</div>
@@ -2675,15 +2838,54 @@
       listEl.innerHTML = chunks.join('');
     },
 
-    handleStudyBankSelect(qNum, optIdx) {
+    renderPagination(containerId, currentPage, totalPages, fromItem, toItem, totalItems) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      if (totalItems === 0 || totalPages <= 1) {
+        el.innerHTML = totalItems > 0
+          ? `<span class="pg-info">Hiển thị ${fromItem}–${toItem} / ${totalItems} câu</span>`
+          : '';
+        return;
+      }
+
+      // Build compact page number list (with ellipsis)
+      const pages = [];
+      for (let p = 1; p <= totalPages; p++) {
+        if (p === 1 || p === totalPages || (p >= currentPage - 1 && p <= currentPage + 1)) {
+          pages.push(p);
+        } else if (pages[pages.length - 1] !== '...') {
+          pages.push('...');
+        }
+      }
+
+      const btnsHtml = pages.map(p => {
+        if (p === '...') return `<span class="pg-ellipsis">…</span>`;
+        return `<button class="pg-btn ${p === currentPage ? 'active' : ''}" data-page="${p}">${p}</button>`;
+      }).join('');
+
+      el.innerHTML = `
+        <span class="pg-info">Câu ${fromItem}–${toItem} / ${totalItems} · Trang ${currentPage}/${totalPages}</span>
+        <div class="pg-controls">
+          <button class="pg-btn" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''}>
+            <span class="material-symbols-rounded">chevron_left</span>
+          </button>
+          ${btnsHtml}
+          <button class="pg-btn" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''}>
+            <span class="material-symbols-rounded">chevron_right</span>
+          </button>
+        </div>
+      `;
+    },
+
+    handleStudyBankSelect(uid, optIdx) {
       const course = this.getCurrentCourse();
       if (!course) return;
-      const key = `${course.id}_${qNum}`;
+      const key = `${course.id}_${uid}`;
       if (State.studyBankAnswers[key]) return;
 
       let foundQ = null;
       for (const ch of course.chapters) {
-        const q = ch.questions.find(item => item.n === qNum);
+        const q = ch.questions.find(item => (item._uid !== undefined ? item._uid : item.n) === uid);
         if (q) { foundQ = q; break; }
       }
       if (!foundQ) return;
@@ -2694,7 +2896,7 @@
       else Sound.wrong();
 
       // Update only the clicked card in-place for zero scroll jump
-      const card = document.querySelector(`#studyBankList .sb-card[data-card-qn="${qNum}"]`);
+      const card = document.querySelector(`#studyBankList .sb-card[data-card-uid="${uid}"]`);
       if (card) {
         const letters = ['A', 'B', 'C', 'D'];
         card.querySelectorAll('.sb-opt').forEach((btn, idx) => {
@@ -2709,7 +2911,7 @@
             <span class="material-symbols-rounded" style="font-size:18px;">${isCorrect ? 'check_circle' : 'cancel'}</span>
             <span>${isCorrect ? 'Chính xác!' : `Chưa chính xác — Đáp án đúng là ${letters[foundQ.a]}`}</span>
           </div>
-          <div><b>Giải thích:</b> ${foundQ.exp || ''}</div>
+          ${foundQ.exp ? `<div><b>Giải thích:</b> ${foundQ.exp}</div>` : ''}
         `;
         card.appendChild(expDiv);
       }
@@ -2724,7 +2926,8 @@
             const hay = `câu ${q.n} ${q.q} ${q.o.join(' ')} ${q.exp || ''}`.toLowerCase();
             if (!hay.includes(keyword)) return;
           }
-          const a = State.studyBankAnswers[`${course.id}_${q.n}`];
+          const qUid = q._uid !== undefined ? q._uid : q.n;
+          const a = State.studyBankAnswers[`${course.id}_${qUid}`];
           if (a) { if (a.isCorrect) g++; else b++; }
         });
       });
@@ -2734,10 +2937,38 @@
       if (badEl) badEl.textContent = b;
     },
 
+    // --- CẤP 4A: TRANG DANH SÁCH ĐỀ THI THỬ ---
+    renderCourseExams() {
+      const course = this.getCurrentCourse();
+      if (!course) {
+        Router.navigate('/', true);
+        return;
+      }
+
+      this.renderBreadcrumb('examsBreadcrumb', [
+        { label: 'Trang chủ', path: '/' },
+        { label: course.title, path: `/course/${course.id}` },
+        { label: 'Đề thi thử' }
+      ]);
+
+      const titleEl = document.getElementById('examsPageTitle');
+      const subEl = document.getElementById('examsPageSub');
+      const exams = course.mockExams || [];
+      const qCount = exams[0] ? exams[0].questionCount : 0;
+
+      if (titleEl) titleEl.textContent = `Đề thi thử — ${course.title}`;
+      if (subEl) {
+        subEl.textContent = `${exams.length} đề thi thử (${qCount} câu/đề), đã xáo trộn ngẫu nhiên câu hỏi và thứ tự đáp án A/B/C/D. Đáp án & giải thích chi tiết sẽ hiển thị sau khi nộp bài.`;
+      }
+
+      this.renderMockExamGrid(course);
+    },
+
     renderMockExamGrid(course) {
       const grid = document.getElementById('mockExamGrid');
       if (!grid || !course.mockExams) return;
 
+      const chCount = course.chapters.length;
       const html = course.mockExams.map(exam => {
         const scoreKey = `${course.id}_${exam.id}`;
         const best = State.highScores[scoreKey];
@@ -2750,7 +2981,7 @@
                 ${best ? `<span class="mock-score-badge">${best.score}/${best.total} (${bestScale10}đ)</span>` : ''}
               </div>
               <div class="mock-card-title" style="margin-top:10px;">${exam.title}</div>
-              <div class="mock-card-meta">${exam.questionCount} câu · 5 chương · Đã xáo trộn A/B/C/D</div>
+              <div class="mock-card-meta">${exam.questionCount} câu · ${chCount} chương · Xáo trộn A/B/C/D</div>
             </div>
             <div class="mock-card-cta">
               <span class="material-symbols-rounded" style="font-size:18px;">play_circle</span>
@@ -2763,17 +2994,67 @@
       grid.innerHTML = html;
     },
 
-    startMockExam(examId) {
+    renderQuizBreadcrumb() {
+      const course = this.getCurrentCourse();
+      if (!course) return;
+      if (State.examMode && State.activeMockExamId) {
+        const exam = (course.mockExams || []).find(e => e.id === State.activeMockExamId);
+        this.renderBreadcrumb('quizBreadcrumb', [
+          { label: 'Trang chủ', path: '/' },
+          { label: course.title, path: `/course/${course.id}` },
+          { label: 'Đề thi thử', path: `/course/${course.id}/exams` },
+          { label: exam ? exam.title : 'Làm bài thi' }
+        ]);
+      } else {
+        this.renderBreadcrumb('quizBreadcrumb', [
+          { label: 'Trang chủ', path: '/' },
+          { label: course.title, path: `/course/${course.id}` },
+          { label: 'Ôn tập tổng hợp', path: `/course/${course.id}/study` },
+          { label: 'Luyện tập từng câu' }
+        ]);
+      }
+    },
+
+    renderResultBreadcrumb() {
+      const course = this.getCurrentCourse();
+      if (!course) return;
+      if (State.examMode) {
+        this.renderBreadcrumb('resultBreadcrumb', [
+          { label: 'Trang chủ', path: '/' },
+          { label: course.title, path: `/course/${course.id}` },
+          { label: 'Đề thi thử', path: `/course/${course.id}/exams` },
+          { label: 'Kết quả & Giải thích' }
+        ]);
+      } else {
+        this.renderBreadcrumb('resultBreadcrumb', [
+          { label: 'Trang chủ', path: '/' },
+          { label: course.title, path: `/course/${course.id}` },
+          { label: 'Ôn tập tổng hợp', path: `/course/${course.id}/study` },
+          { label: 'Kết quả' }
+        ]);
+      }
+    },
+
+    startMockExam(examId, fromRouter = false) {
       const course = this.getCurrentCourse();
       if (!course || !course.mockExams) return;
       const exam = course.mockExams.find(e => e.id === examId);
-      if (!exam) return;
+      if (!exam) {
+        Router.navigate(`/course/${course.id}/exams`, true);
+        return;
+      }
 
-      // Build lookup map of original questions by n
+      if (!fromRouter) {
+        Router.navigate(`/course/${course.id}/exam/${exam.id}`);
+        return;
+      }
+
+      // Build lookup map of original questions by _uid or n
       const qMap = new Map();
       course.chapters.forEach(ch => {
         ch.questions.forEach(q => {
-          qMap.set(q.n, { ...q, _chTitle: ch.short || ch.title });
+          const uid = q._uid !== undefined ? q._uid : q.n;
+          qMap.set(uid, { ...q, _chTitle: ch.short || ch.title });
         });
       });
 
@@ -2810,7 +3091,7 @@
       this.renderCurrentQuestion();
       this.updateDrawerGrid();
       QuestionTimer.hide();
-      showToast(`Bắt đầu ${exam.title} (50 câu). Chúc bạn làm bài tốt!`);
+      showToast(`Bắt đầu ${exam.title} (${exam.questionCount} câu). Chúc bạn làm bài tốt!`);
     },
 
     syncQuizModeUI() {
@@ -3529,50 +3810,35 @@
       // Theme toggle
       document.getElementById('themeBtn').addEventListener('click', () => this.toggleTheme());
 
-      // Brand / Home click -> Về Trang Giới thiệu
+      // Brand / Home click -> Về Trang chủ (#/)
       const homeBtn = document.getElementById('homeBtn');
       if (homeBtn) {
         homeBtn.addEventListener('click', () => {
           if (State.currentView === 'quiz') {
-            if (confirm('Bạn có muốn tạm dừng bài kiểm tra và quay về trang chủ?')) {
+            if (confirm('Bạn có muốn tạm dừng bài làm và quay về Trang chủ?')) {
               this.saveSession();
-              this.checkResumeState();
-              this.switchView('welcome');
+              Router.navigate('/');
             }
           } else {
-            this.switchView('welcome');
+            Router.navigate('/');
           }
         });
       }
 
       // Topbar Navigation Links
       const navHomeBtn = document.getElementById('navHomeBtn');
-      if (navHomeBtn) navHomeBtn.addEventListener('click', () => this.switchView('welcome'));
-
-      const navSubjectsBtn = document.getElementById('navSubjectsBtn');
-      if (navSubjectsBtn) navSubjectsBtn.addEventListener('click', () => this.switchView('subjects'));
+      if (navHomeBtn) navHomeBtn.addEventListener('click', () => Router.navigate('/'));
 
       const navLiveLobbyBtn = document.getElementById('navLiveLobbyBtn');
-      if (navLiveLobbyBtn) navLiveLobbyBtn.addEventListener('click', () => this.switchView('liveLobby'));
+      if (navLiveLobbyBtn) navLiveLobbyBtn.addEventListener('click', () => Router.navigate('/live'));
 
-      // Welcome View CTA buttons
-      const welcomeStartBtn = document.getElementById('welcomeStartBtn');
-      if (welcomeStartBtn) welcomeStartBtn.addEventListener('click', () => this.switchView('subjects'));
+      // Level 1 (Home): Live button & Subject Card Delegation
+      const homeLiveBtn = document.getElementById('homeLiveBtn');
+      if (homeLiveBtn) homeLiveBtn.addEventListener('click', () => Router.navigate('/live'));
 
-      const welcomeLiveBtn = document.getElementById('welcomeLiveBtn');
-      if (welcomeLiveBtn) welcomeLiveBtn.addEventListener('click', () => this.switchView('liveLobby'));
-
-      // Breadcrumb / Back to welcome buttons
-      const subjectsBackWelcomeBtn = document.getElementById('subjectsBackWelcomeBtn');
-      if (subjectsBackWelcomeBtn) subjectsBackWelcomeBtn.addEventListener('click', () => this.switchView('welcome'));
-
-      const lobbyBackWelcomeBtn = document.getElementById('lobbyBackWelcomeBtn');
-      if (lobbyBackWelcomeBtn) lobbyBackWelcomeBtn.addEventListener('click', () => this.switchView('welcome'));
-
-      // Subject Selection Delegation
-      const subjectGrid = document.getElementById('subjectGrid');
-      if (subjectGrid) {
-        subjectGrid.addEventListener('click', (e) => {
+      const homeCoursesGrid = document.getElementById('homeCoursesGrid');
+      if (homeCoursesGrid) {
+        homeCoursesGrid.addEventListener('click', (e) => {
           const addBtn = e.target.closest('#openAddSubjectBtn');
           if (addBtn) {
             const modal = document.getElementById('addSubjectModal');
@@ -3582,28 +3848,84 @@
           const card = e.target.closest('.subject-card[data-subject-id]');
           if (!card) return;
           const sId = card.dataset.subjectId;
-          if (sId && sId !== State.currentSubjectId) {
-            State.currentSubjectId = sId;
-            this.renderHome();
-            this.checkResumeState();
-            const course = this.getCurrentCourse();
-            showToast(`Đã chọn môn: ${course ? course.title : sId}!`);
+          if (sId) {
             Sound.shuffle();
+            Router.navigate(`/course/${sId}`);
+          }
+        });
+      }
 
-            // Gợi ý mã phòng mặc định cho môn này
-            const roomInput = document.getElementById('roomIdInput');
-            if (roomInput && course) {
-              const suggestedCode = (course.code || course.id).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().substring(0, 8);
-              roomInput.value = suggestedCode || 'ROOM';
+      // Level 2 (Course Overview): Back to Home & 2 Mode Choice Cards
+      const overviewBackHomeBtn = document.getElementById('overviewBackHomeBtn');
+      if (overviewBackHomeBtn) overviewBackHomeBtn.addEventListener('click', () => Router.navigate('/'));
+
+      const goStudyModeBtn = document.getElementById('goStudyModeBtn');
+      if (goStudyModeBtn) {
+        goStudyModeBtn.addEventListener('click', () => {
+          const c = this.getCurrentCourse();
+          if (c) Router.navigate(`/course/${c.id}/study`);
+        });
+      }
+
+      const goExamsModeBtn = document.getElementById('goExamsModeBtn');
+      if (goExamsModeBtn) {
+        goExamsModeBtn.addEventListener('click', () => {
+          const c = this.getCurrentCourse();
+          if (c) Router.navigate(`/course/${c.id}/exams`);
+        });
+      }
+
+      // Level 3 (Study Bank): Back to Course Overview
+      const studyBackOverviewBtn = document.getElementById('studyBackOverviewBtn');
+      if (studyBackOverviewBtn) {
+        studyBackOverviewBtn.addEventListener('click', () => {
+          const c = this.getCurrentCourse();
+          Router.navigate(c ? `/course/${c.id}` : '/');
+        });
+      }
+
+      // Level 4A (Mock Exams List): Back to Course Overview
+      const examsBackOverviewBtn = document.getElementById('examsBackOverviewBtn');
+      if (examsBackOverviewBtn) {
+        examsBackOverviewBtn.addEventListener('click', () => {
+          const c = this.getCurrentCourse();
+          Router.navigate(c ? `/course/${c.id}` : '/');
+        });
+      }
+
+      // Live Lobby: Back to Home
+      const lobbyBackWelcomeBtn = document.getElementById('lobbyBackWelcomeBtn');
+      if (lobbyBackWelcomeBtn) lobbyBackWelcomeBtn.addEventListener('click', () => Router.navigate('/'));
+
+      // Level 4B (Quiz / Exam): Back Button
+      const quizBackBtn = document.getElementById('quizBackBtn');
+      if (quizBackBtn) {
+        quizBackBtn.addEventListener('click', () => {
+          if (confirm('Bạn có muốn thoát bài làm hiện tại? Tiến độ sẽ được lưu lại.')) {
+            this.saveSession();
+            const c = this.getCurrentCourse();
+            if (c) {
+              Router.navigate(State.examMode ? `/course/${c.id}/exams` : `/course/${c.id}/study`);
+            } else {
+              Router.navigate('/');
             }
+          }
+        });
+      }
 
-            // Cuộn mượt xuống khối chi tiết vừa hiển thị
-            setTimeout(() => {
-              const contentWrap = document.getElementById('subjectContentWrap');
-              if (contentWrap) {
-                contentWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }
-            }, 80);
+      // Result View: Back Button
+      const resultBackBtn = document.getElementById('resultBackBtn');
+      if (resultBackBtn) {
+        resultBackBtn.addEventListener('click', () => {
+          const c = this.getCurrentCourse();
+          const wasExam = State.examMode;
+          State.examMode = false;
+          State.activeMockExamId = null;
+          this.syncQuizModeUI();
+          if (c) {
+            Router.navigate(wasExam ? `/course/${c.id}/exams` : `/course/${c.id}/study`);
+          } else {
+            Router.navigate('/');
           }
         });
       }
@@ -3638,60 +3960,69 @@
         });
       }
 
-      // Chapter grid delegation
-      document.getElementById('chapterGrid').addEventListener('click', (e) => {
-        const btn = e.target.closest('.chapter');
-        if (!btn) return;
-        const id = btn.dataset.id;
-        this.startQuiz(id);
-      });
-
-      // Dual Mode: Tab switch (Chế độ 1: Ôn tập tổng hợp / Chế độ 2: 25 Đề thi thử)
-      const dualTabs = document.getElementById('dualModeTabs');
-      if (dualTabs) {
-        dualTabs.addEventListener('click', (e) => {
-          const btn = e.target.closest('.dual-mode-tab');
-          if (!btn) return;
-          State.dualModeTab = btn.dataset.mode;
-          this.renderDualMode(this.getCurrentCourse());
-        });
-      }
-
-      // Dual Mode Chế độ 1: Lọc theo chương (Tất cả / Chương 6, 8, 9, 10, 11)
+      // Level 3: Lọc theo chương
       const studyFilterPills = document.getElementById('studyFilterPills');
       if (studyFilterPills) {
         studyFilterPills.addEventListener('click', (e) => {
           const pill = e.target.closest('.study-filter-pill');
           if (!pill) return;
           State.studyBankFilter = pill.dataset.ch || 'all';
+          State.studyBankPage = 1;
           this.renderStudyBank(this.getCurrentCourse());
         });
       }
 
-      // Dual Mode Chế độ 1: Tìm kiếm nhanh trong 250 câu
+      // Level 3: Tìm kiếm nhanh
       const studySearchInput = document.getElementById('studySearchInput');
       if (studySearchInput) {
         studySearchInput.addEventListener('input', (e) => {
           State.studyBankSearch = e.target.value || '';
+          State.studyBankPage = 1;
           this.renderStudyBank(this.getCurrentCourse());
         });
       }
 
-      // Dual Mode Chế độ 1: Click chọn đáp án trực tiếp trong ngân hàng 250 câu
+      // Level 3: Đổi số câu mỗi trang (10 / 15 / 20)
+      const pageSizeSelect = document.getElementById('studyPageSizeSelect');
+      if (pageSizeSelect) {
+        pageSizeSelect.addEventListener('change', (e) => {
+          State.studyBankPageSize = parseInt(e.target.value, 10) || 15;
+          State.studyBankPage = 1;
+          this.renderStudyBank(this.getCurrentCourse());
+        });
+      }
+
+      // Level 3: Phân trang (Top & Bottom)
+      ['studyPaginationTop', 'studyPaginationBottom'].forEach(pgId => {
+        const pgEl = document.getElementById(pgId);
+        if (!pgEl) return;
+        pgEl.addEventListener('click', (e) => {
+          const btn = e.target.closest('.pg-btn[data-page]');
+          if (!btn || btn.disabled) return;
+          const targetPage = parseInt(btn.dataset.page, 10);
+          if (!isNaN(targetPage) && targetPage >= 1) {
+            State.studyBankPage = targetPage;
+            this.renderStudyBank(this.getCurrentCourse());
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        });
+      });
+
+      // Level 3: Click chọn đáp án trực tiếp trong ngân hàng ôn tập
       const studyBankList = document.getElementById('studyBankList');
       if (studyBankList) {
         studyBankList.addEventListener('click', (e) => {
           const optBtn = e.target.closest('.sb-opt');
           if (!optBtn || optBtn.disabled) return;
-          const qn = parseInt(optBtn.dataset.qn, 10);
+          const uid = parseInt(optBtn.dataset.uid, 10);
           const optIdx = parseInt(optBtn.dataset.opt, 10);
-          if (!isNaN(qn) && !isNaN(optIdx)) {
-            this.handleStudyBankSelect(qn, optIdx);
+          if (!isNaN(uid) && !isNaN(optIdx)) {
+            this.handleStudyBankSelect(uid, optIdx);
           }
         });
       }
 
-      // Dual Mode Chế độ 1: Chuyển sang làm từng câu dạng thẻ Quiz
+      // Level 3: Chuyển sang làm từng câu dạng thẻ Quiz
       const studyLaunchQuizBtn = document.getElementById('studyLaunchQuizBtn');
       if (studyLaunchQuizBtn) {
         studyLaunchQuizBtn.addEventListener('click', () => {
@@ -3699,7 +4030,7 @@
         });
       }
 
-      // Dual Mode Chế độ 1: Đặt lại các đáp án đã chọn
+      // Level 3: Đặt lại các đáp án đã chọn
       const studyResetBtn = document.getElementById('studyResetBtn');
       if (studyResetBtn) {
         studyResetBtn.addEventListener('click', () => {
@@ -3713,7 +4044,7 @@
         });
       }
 
-      // Dual Mode Chế độ 2: Chọn 1 trong 25 Đề thi thử
+      // Level 4A: Chọn Đề thi thử -> điều hướng sang route riêng của đề đó
       const mockExamGrid = document.getElementById('mockExamGrid');
       if (mockExamGrid) {
         mockExamGrid.addEventListener('click', (e) => {
@@ -3737,30 +4068,11 @@
         });
       }
 
-      // Settings toggles
-      const qShuffleEl = document.getElementById('optShuffleQ');
-      qShuffleEl.addEventListener('change', (e) => {
-        State.shuffleQ = e.target.checked;
-      });
-
-      const aShuffleEl = document.getElementById('optShuffleA');
-      aShuffleEl.addEventListener('change', (e) => {
-        State.shuffleA = e.target.checked;
-      });
-
-      // Limit question segmented buttons
-      const countGroup = document.getElementById('optCount');
-      countGroup.addEventListener('click', (e) => {
-        const btn = e.target.closest('button');
-        if (!btn) return;
-        countGroup.querySelectorAll('button').forEach(b => b.classList.remove('on'));
-        btn.classList.add('on');
-        State.limitCount = parseInt(btn.dataset.v, 10) || 0;
-      });
-
       // Resume actions
-      document.getElementById('resumeBtn').addEventListener('click', () => this.resumeSession());
-      document.getElementById('discardBtn').addEventListener('click', () => this.clearSession());
+      const resumeBtn = document.getElementById('resumeBtn');
+      if (resumeBtn) resumeBtn.addEventListener('click', () => this.resumeSession());
+      const discardBtn = document.getElementById('discardBtn');
+      if (discardBtn) discardBtn.addEventListener('click', () => this.clearSession());
 
       // Quiz Navigation
       document.getElementById('prevBtn').addEventListener('click', () => this.prevQuestion());
@@ -3785,7 +4097,7 @@
       document.getElementById('reviewWrongBtn').addEventListener('click', () => this.retryWrongQuestions());
       document.getElementById('retryBtn').addEventListener('click', () => {
         if (State.examMode && State.activeMockExamId) {
-          this.startMockExam(State.activeMockExamId);
+          this.startMockExam(State.activeMockExamId, true);
         } else {
           this.shuffleCurrentQuiz();
           this.switchView('quiz');
@@ -3794,12 +4106,18 @@
       const backHomeBtn = document.getElementById('backHomeBtn');
       if (backHomeBtn) {
         backHomeBtn.addEventListener('click', () => {
+          const c = this.getCurrentCourse();
           const wasExam = State.examMode;
           State.examMode = false;
           State.activeMockExamId = null;
           this.syncQuizModeUI();
-          this.checkResumeState();
-          this.switchView(wasExam ? 'subjects' : 'welcome');
+          if (c && wasExam) {
+            Router.navigate(`/course/${c.id}/exams`);
+          } else if (c) {
+            Router.navigate(`/course/${c.id}`);
+          } else {
+            Router.navigate('/');
+          }
         });
       }
 

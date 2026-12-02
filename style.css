@@ -2743,3 +2743,286 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid
     position: static;
   }
 }
+
+/* ============================================================================
+   4-LEVEL SEPARATED PAGE ARCHITECTURE & UNIFIED NAVIGATION / PAGINATION
+   ============================================================================ */
+.home-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.home-page-title {
+  font-size: 26px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.home-page-sub {
+  font-size: 14px;
+  color: var(--text-2);
+  margin: 0;
+}
+
+/* Unified Breadcrumb */
+.view-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.view-breadcrumb .bc-link {
+  color: var(--text-2);
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.15s;
+}
+
+.view-breadcrumb .bc-link:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.view-breadcrumb .bc-sep {
+  opacity: 0.5;
+}
+
+.view-breadcrumb .bc-current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Level 2: Course Overview Hero & 2 Mode Choice Cards */
+.course-overview-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 24px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 24px;
+}
+
+.course-overview-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex: 1;
+  min-width: 240px;
+}
+
+.course-overview-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.course-overview-icon .material-symbols-rounded {
+  font-size: 30px;
+}
+
+.course-overview-info h1 {
+  font-size: 24px;
+  margin: 8px 0 6px;
+}
+
+.course-overview-info p {
+  font-size: 14px;
+  color: var(--text-2);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.mode-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+  margin-bottom: 24px;
+}
+
+.mode-choice-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 26px 24px;
+  border-radius: 20px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.15s, background 0.2s, box-shadow 0.2s;
+}
+
+.mode-choice-card:hover {
+  border-color: var(--primary);
+  background: var(--surface-2);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow);
+}
+
+.mode-choice-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tonal);
+  color: var(--on-tonal);
+}
+
+.mode-choice-icon .material-symbols-rounded {
+  font-size: 28px;
+}
+
+.mode-choice-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--primary);
+  margin-bottom: 6px;
+}
+
+.mode-choice-body h2 {
+  font-size: 20px;
+  margin: 0 0 8px;
+}
+
+.mode-choice-body p {
+  font-size: 14px;
+  color: var(--text-2);
+  margin: 0;
+  line-height: 1.55;
+}
+
+.mode-choice-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* Level 3 & 4 Subpage Head */
+.subpage-head {
+  margin-bottom: 18px;
+}
+
+.subpage-head h1 {
+  font-size: 22px;
+  margin: 0 0 6px;
+}
+
+.subpage-head p {
+  font-size: 14px;
+  color: var(--text-2);
+  margin: 0;
+}
+
+/* Study Page Size & Pagination Bar */
+.study-page-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.study-page-size select {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.pg-info {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.pg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pg-btn {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.pg-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--surface-2);
+}
+
+.pg-btn.active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.pg-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pg-ellipsis {
+  padding: 0 4px;
+  color: var(--text-2);
+}
+
+@media (max-width: 720px) {
+  .mode-choice-grid {
+    grid-template-columns: 1fr;
+  }
+}
