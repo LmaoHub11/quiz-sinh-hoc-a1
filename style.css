@@ -3026,3 +3026,76 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid
     grid-template-columns: 1fr;
   }
 }
+
+/* Modal chọn chế độ xem đáp án cho Đề thi thử */
+.exam-mode-modal-card {
+  max-width: 480px;
+  width: 92%;
+}
+
+.exam-mode-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.exam-mode-choice-btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+
+.exam-mode-choice-btn:hover {
+  border-color: var(--primary);
+  background: var(--surface-3);
+  transform: translateY(-1px);
+}
+
+.exam-choice-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--tonal);
+  color: var(--on-tonal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.exam-choice-icon.instant {
+  background: var(--good-bg);
+  color: var(--good);
+}
+
+.exam-choice-body {
+  flex: 1;
+}
+
+.exam-choice-body strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 3px;
+}
+
+.exam-choice-body small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.exam-choice-arrow {
+  color: var(--text-2);
+  flex-shrink: 0;
+}

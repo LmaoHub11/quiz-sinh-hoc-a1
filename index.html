@@ -1020,6 +1020,43 @@
     </div>
   </div>
 
+  <!-- ========== MODAL CHỌN CHẾ ĐỘ XEM ĐÁP ÁN KHI LÀM ĐỀ THI THỬ ========== -->
+  <div class="modal-overlay hidden" id="examModeModal">
+    <div class="modal-card exam-mode-modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="examModeModalTitle" style="margin:0; font-size:18px;">Đề thi thử số 1</h3>
+          <small id="examModeModalSub" style="color:var(--text-2); font-size:13px;">Chọn cách hiển thị đáp án trước khi bắt đầu</small>
+        </div>
+        <button class="icon-btn sm" id="closeExamModeModal" title="Đóng">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div class="exam-mode-choices">
+        <button class="exam-mode-choice-btn" id="chooseExamEndBtn">
+          <div class="exam-choice-icon">
+            <span class="material-symbols-rounded">fact_check</span>
+          </div>
+          <div class="exam-choice-body">
+            <strong>Biết đáp án sau khi làm xong</strong>
+            <small>Ẩn đáp án khi đang làm, cho phép đổi lựa chọn thoải mái và chấm điểm sau khi nộp bài.</small>
+          </div>
+          <span class="material-symbols-rounded exam-choice-arrow">arrow_forward</span>
+        </button>
+        <button class="exam-mode-choice-btn" id="chooseExamInstantBtn">
+          <div class="exam-choice-icon instant">
+            <span class="material-symbols-rounded">bolt</span>
+          </div>
+          <div class="exam-choice-body">
+            <strong>Biết đáp án sau mỗi câu</strong>
+            <small>Chọn đáp án xong hiện ngay kết quả đúng/sai và giải thích chi tiết cho từng câu.</small>
+          </div>
+          <span class="material-symbols-rounded exam-choice-arrow">arrow_forward</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script src="data.js"></script>

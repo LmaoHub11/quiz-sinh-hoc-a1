@@ -184,7 +184,9 @@
 
     // Dual Mode & Mock Exam State (Áp dụng đồng bộ cho mọi môn học)
     examMode: false,
+    examRevealMode: 'end', // 'end' (sau khi làm xong) | 'instant' (sau mỗi câu)
     activeMockExamId: null,
+    pendingMockExamId: null,
     studyBankFilter: 'all', // 'all' | chapterId
     studyBankSearch: '',
     studyBankPage: 1,
@@ -2496,9 +2498,10 @@
           return;
         }
 
-        // Cấp 4B: Trang Làm bài thi thử (route riêng theo từng đề)
+        // Cấp 4B: Trang Làm bài thi thử (route riêng theo từng đề, hỗ trợ /end hoặc /instant)
         if (parts[2] === 'exam' && parts[3]) {
-          App.startMockExam(parts[3], true);
+          const revealMode = parts[4] === 'instant' ? 'instant' : 'end';
+          App.startMockExam(parts[3], true, revealMode);
           return;
         }
       }
@@ -3035,7 +3038,29 @@
       }
     },
 
-    startMockExam(examId, fromRouter = false) {
+    openExamModeModal(examId) {
+      const course = this.getCurrentCourse();
+      if (!course || !course.mockExams) return;
+      const exam = course.mockExams.find(e => e.id === examId);
+      if (!exam) return;
+
+      State.pendingMockExamId = exam.id;
+      const titleEl = document.getElementById('examModeModalTitle');
+      const subEl = document.getElementById('examModeModalSub');
+      if (titleEl) titleEl.textContent = `${exam.title} (${exam.questionCount} câu)`;
+      if (subEl) subEl.textContent = `${course.title} · Chọn cách hiển thị đáp án trước khi bắt đầu`;
+
+      const modal = document.getElementById('examModeModal');
+      if (modal) modal.classList.remove('hidden');
+    },
+
+    closeExamModeModal() {
+      const modal = document.getElementById('examModeModal');
+      if (modal) modal.classList.add('hidden');
+      State.pendingMockExamId = null;
+    },
+
+    startMockExam(examId, fromRouter = false, revealMode = 'end') {
       const course = this.getCurrentCourse();
       if (!course || !course.mockExams) return;
       const exam = course.mockExams.find(e => e.id === examId);
@@ -3044,8 +3069,9 @@
         return;
       }
 
+      const mode = revealMode === 'instant' ? 'instant' : 'end';
       if (!fromRouter) {
-        Router.navigate(`/course/${course.id}/exam/${exam.id}`);
+        Router.navigate(`/course/${course.id}/exam/${exam.id}/${mode}`);
         return;
       }
 
@@ -3077,6 +3103,7 @@
       });
 
       State.examMode = true;
+      State.examRevealMode = mode;
       State.activeMockExamId = exam.id;
       State.activeChapterId = exam.id;
       State.chapterTitle = `${course.title} — ${exam.title}`;
@@ -3091,11 +3118,17 @@
       this.renderCurrentQuestion();
       this.updateDrawerGrid();
       QuestionTimer.hide();
-      showToast(`Bắt đầu ${exam.title} (${exam.questionCount} câu). Chúc bạn làm bài tốt!`);
+      const modeLabel = mode === 'instant' ? 'Biết đáp án sau mỗi câu' : 'Biết đáp án sau khi làm xong';
+      showToast(`Bắt đầu ${exam.title} (${exam.questionCount} câu · ${modeLabel})`);
+    },
+
+    isHiddenExamMode() {
+      return !!(State.examMode && State.examRevealMode !== 'instant');
     },
 
     syncQuizModeUI() {
-      const isExam = !!State.examMode;
+      const isHiddenExam = this.isHiddenExamMode();
+      const isAnyExam = !!State.examMode;
       const goodPill = document.getElementById('scoreGoodPill');
       const badPill = document.getElementById('scoreBadPill');
       const examPill = document.getElementById('examAnsweredPill');
@@ -3103,12 +3136,12 @@
       const shuffleBtn = document.getElementById('shuffleBtn');
       const hintBtn = document.getElementById('hintBtn');
 
-      if (goodPill) goodPill.classList.toggle('hidden', isExam);
-      if (badPill) badPill.classList.toggle('hidden', isExam);
-      if (examPill) examPill.classList.toggle('hidden', !isExam);
-      if (examSubmitBtn) examSubmitBtn.classList.toggle('hidden', !isExam);
-      if (shuffleBtn) shuffleBtn.classList.toggle('hidden', isExam);
-      if (hintBtn) hintBtn.classList.toggle('hidden', isExam);
+      if (goodPill) goodPill.classList.toggle('hidden', isHiddenExam);
+      if (badPill) badPill.classList.toggle('hidden', isHiddenExam);
+      if (examPill) examPill.classList.toggle('hidden', !isHiddenExam);
+      if (examSubmitBtn) examSubmitBtn.classList.toggle('hidden', !isAnyExam);
+      if (shuffleBtn) shuffleBtn.classList.toggle('hidden', isAnyExam);
+      if (hintBtn) hintBtn.classList.toggle('hidden', isHiddenExam);
     },
 
     startQuiz(chapterId, customQuestions = null, customTitle = null) {
@@ -3245,7 +3278,7 @@
         let feedbackHtml = '';
 
         if (answered) {
-          if (State.examMode) {
+          if (this.isHiddenExamMode()) {
             if (idx === answered.selectedIndex) {
               btn.classList.add('exam-selected');
               statusIcon = '<span class="material-symbols-rounded opt-icon">radio_button_checked</span>';
@@ -3294,7 +3327,7 @@
       const expBadge = document.getElementById('expBadge');
       const expContent = document.getElementById('expContent');
 
-      if (!State.examMode && answered && q.exp) {
+      if (!this.isHiddenExamMode() && answered && q.exp) {
         expBox.classList.remove('hidden');
         expBox.classList.remove('correct-theme', 'wrong-theme');
         if (answered.isCorrect) {
@@ -3329,8 +3362,8 @@
     },
 
     handleOptionClick(optIndex, isTimeout = false) {
-      // Chế độ Đề thi thử: cho phép chọn và đổi đáp án thoải mái trước khi nộp bài, không lộ đáp án
-      if (State.examMode) {
+      // Chế độ Đề thi thử (biết đáp án sau khi làm xong): cho phép chọn & đổi đáp án trước khi nộp bài, không lộ đáp án
+      if (this.isHiddenExamMode()) {
         const q = State.questions[State.currentIndex];
         const isCorrect = (optIndex >= 0 && optIndex === q.correctOptionIdx);
         State.userAnswers[State.currentIndex] = {
@@ -3453,7 +3486,7 @@
     },
 
     updateScorePills() {
-      if (State.examMode) {
+      if (this.isHiddenExamMode()) {
         const answeredCount = Object.keys(State.userAnswers).length;
         const examCountEl = document.getElementById('examAnsweredCount');
         if (examCountEl) examCountEl.textContent = `${answeredCount}/${State.questions.length}`;
@@ -3488,7 +3521,7 @@
 
         const ans = State.userAnswers[i];
         if (ans) {
-          if (State.examMode) {
+          if (this.isHiddenExamMode()) {
             btn.classList.add('exam-answered');
           } else {
             if (ans.isCorrect) btn.classList.add('good');
@@ -3749,6 +3782,7 @@
         currentIndex: State.currentIndex,
         userAnswers: State.userAnswers,
         examMode: !!State.examMode,
+        examRevealMode: State.examRevealMode || 'end',
         activeMockExamId: State.activeMockExamId || null,
         timestamp: Date.now()
       };
@@ -3792,6 +3826,7 @@
         State.currentIndex = data.currentIndex || 0;
         State.userAnswers = data.userAnswers || {};
         State.examMode = !!data.examMode;
+        State.examRevealMode = data.examRevealMode || 'end';
         State.activeMockExamId = data.activeMockExamId || null;
 
         document.getElementById('quizChapter').textContent = State.chapterTitle;
@@ -4044,13 +4079,40 @@
         });
       }
 
-      // Level 4A: Chọn Đề thi thử -> điều hướng sang route riêng của đề đó
+      // Level 4A: Chọn Đề thi thử -> mở modal chọn chế độ xem đáp án (sau khi làm xong / sau mỗi câu)
       const mockExamGrid = document.getElementById('mockExamGrid');
       if (mockExamGrid) {
         mockExamGrid.addEventListener('click', (e) => {
           const card = e.target.closest('.mock-exam-card[data-exam-id]');
           if (!card) return;
-          this.startMockExam(card.dataset.examId);
+          this.openExamModeModal(card.dataset.examId);
+        });
+      }
+
+      // Modal chọn chế độ xem đáp án Đề thi thử
+      const examModeModal = document.getElementById('examModeModal');
+      const closeExamModeModal = document.getElementById('closeExamModeModal');
+      const chooseExamEndBtn = document.getElementById('chooseExamEndBtn');
+      const chooseExamInstantBtn = document.getElementById('chooseExamInstantBtn');
+
+      if (closeExamModeModal) closeExamModeModal.addEventListener('click', () => this.closeExamModeModal());
+      if (examModeModal) {
+        examModeModal.addEventListener('click', (e) => {
+          if (e.target === examModeModal) this.closeExamModeModal();
+        });
+      }
+      if (chooseExamEndBtn) {
+        chooseExamEndBtn.addEventListener('click', () => {
+          const id = State.pendingMockExamId;
+          this.closeExamModeModal();
+          if (id) this.startMockExam(id, false, 'end');
+        });
+      }
+      if (chooseExamInstantBtn) {
+        chooseExamInstantBtn.addEventListener('click', () => {
+          const id = State.pendingMockExamId;
+          this.closeExamModeModal();
+          if (id) this.startMockExam(id, false, 'instant');
         });
       }
 
@@ -4097,7 +4159,7 @@
       document.getElementById('reviewWrongBtn').addEventListener('click', () => this.retryWrongQuestions());
       document.getElementById('retryBtn').addEventListener('click', () => {
         if (State.examMode && State.activeMockExamId) {
-          this.startMockExam(State.activeMockExamId, true);
+          this.startMockExam(State.activeMockExamId, true, State.examRevealMode || 'end');
         } else {
           this.shuffleCurrentQuiz();
           this.switchView('quiz');
