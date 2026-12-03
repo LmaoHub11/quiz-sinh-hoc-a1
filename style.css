@@ -3540,3 +3540,127 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid
 .combo-float-badge.hidden {
   display: none;
 }
+
+/* ============================================================================
+   LIVE ROOM MEME BREAK MODAL (CÁCH 5 CÂU HIỆN 1 MEME GIẢI TRÍ)
+   ============================================================================ */
+.live-meme-card {
+  max-width: 460px;
+  width: 94%;
+  padding: 20px;
+  animation: memePopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes memePopIn {
+  from { opacity: 0; transform: scale(0.9) translateY(10px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.meme-modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.meme-milestone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.meme-poster {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1.5px solid var(--border);
+  background: linear-gradient(135deg, #1b1f2a 0%, #27233a 100%);
+  padding: 20px 16px;
+  text-align: center;
+  min-height: 230px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.meme-poster.has-photo {
+  padding: 16px;
+  min-height: 280px;
+  background-size: cover;
+  background-position: center 45%;
+}
+
+.meme-poster.has-photo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.12) 45%, rgba(0,0,0,0.72) 100%);
+  z-index: 0;
+}
+
+.meme-top-text,
+.meme-bottom-text {
+  position: relative;
+  z-index: 1;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  line-height: 1.3;
+  color: #ffffff;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 1);
+}
+
+.meme-visual {
+  position: relative;
+  z-index: 1;
+  font-size: 54px;
+  line-height: 1.1;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
+}
+
+.meme-boost-quote {
+  margin: 14px 0 16px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.meme-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.meme-quick-reacts {
+  display: flex;
+  gap: 6px;
+}
+
+.meme-quick-reacts button {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 18px;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s;
+}
+
+.meme-quick-reacts button:hover {
+  transform: scale(1.12);
+  border-color: var(--primary);
+}

@@ -1709,6 +1709,7 @@
           App.renderCurrentQuestion();
           App.updateDrawerGrid();
           QuestionTimer.start(State.liveTimerSeconds);
+          LiveMeme.reset();
           Sound.shuffle();
           break;
         }
@@ -1731,6 +1732,7 @@
 
           App.renderCurrentQuestion();
           App.updateDrawerGrid();
+          LiveMeme.checkAndShow();
           break;
         }
 
@@ -1999,6 +2001,7 @@
       VoiceChat.leaveVoice();
       QuestionTimer.hide();
       FloatingChat.closeWindow();
+      LiveMeme.reset();
 
       if (this.ws) {
         const oldWs = this.ws;
@@ -3100,6 +3103,205 @@
     }
   };
 
+  // --- Live Room Meme Break (Cứ mỗi 5 câu trong Phòng Live hiện 1 meme ngẫu nhiên đồng bộ cả phòng) ---
+  const LiveMeme = {
+    shownMilestones: new Set(),
+    pendingTimer: null,
+    memes: [
+      {
+        top: 'CẢ NHÓM ĐỨNG HÀNH LANG CHỜ THI',
+        bottom: 'NHƯNG TRONG ĐẦU CHỈ CÒN "A ĐÊ EN"',
+        photo: 'assets/home-banner.jpg',
+        quote: 'Đồng đội có mặt đầy đủ thế này thì 5 câu tiếp theo không trượt phát nào!'
+      },
+      {
+        top: 'KHI ĐỌC ĐỀ THẤY "ĐOẠN OKAZAKI"',
+        bottom: 'NÃO: HÌNH NHƯ TÊN NHÂN VẬT ANIME?',
+        visual: '🧬🇯🇵🤯',
+        bg: 'linear-gradient(135deg, #1e293b 0%, #312e81 100%)',
+        quote: 'Nhớ liền nè: Okazaki nằm trên mạch muộn (lagging strand) nhé cả phòng!'
+      },
+      {
+        top: 'LÚC MỚI VÀO PHÒNG LIVE: HỌC NGHIÊM TÚC',
+        bottom: 'SAU 5 CÂU: BẬT MIC CƯỜI NHƯ ĐƯỢC MÙA',
+        visual: '🎙️😂🔥',
+        bg: 'linear-gradient(135deg, #2d1b4e 0%, #1a365d 100%)',
+        quote: 'Vừa cười vừa học mới nhớ lâu — sang 5 câu kế tiếp giữ chuỗi xanh nào!'
+      },
+      {
+        top: 'GIẢNG VIÊN: ĐỀ THI BÁM SÁT SLIDE',
+        bottom: 'SLIDE: 250 CÂU CHƯƠNG 6 ĐẾN CHƯƠNG 11',
+        visual: '📚💀🫠',
+        bg: 'linear-gradient(135deg, #3b1d2a 0%, #1f2937 100%)',
+        quote: 'Bình tĩnh! Cứ mỗi lần 5 câu là mình gặm xong cả ngân hàng lúc nào không hay!'
+      },
+      {
+        top: 'KHI LAC OPERON KHÔNG CÓ LACTOSE',
+        bottom: 'TÔI CŨNG TẮT NÃO Y CHANG VẬY',
+        visual: '🔒😴🧪',
+        bg: 'linear-gradient(135deg, #132a2e 0%, #1e293b 100%)',
+        quote: 'Bật Allolactose lên nào! Gỡ Repressor ra để não phiên mã hết công suất!'
+      },
+      {
+        top: 'BẠN BÈ CHỌN A, MÌNH CHỌN D',
+        bottom: 'XONG CẢ HAI CÙNG SAI VÌ ĐÁP ÁN LÀ B',
+        visual: '🤡🤝🤡',
+        bg: 'linear-gradient(135deg, #3b2314 0%, #1f2430 100%)',
+        quote: 'Sai ở phòng Live để vào phòng thi thật không bao giờ dính bẫy nữa!'
+      },
+      {
+        top: 'KHI MẮT BẮT ĐẦU DÍU LẠI LÚC 11H ĐÊM',
+        bottom: 'NHƯNG NHỚ RA MAI THI SINH HỌC A1',
+        visual: '☕👀⚡',
+        bg: 'linear-gradient(135deg, #2b2118 0%, #1e293b 100%)',
+        quote: 'Uống ngụm nước, vươn vai 3 giây rồi quẩy tiếp 5 câu tiếp theo!'
+      },
+      {
+        top: 'DNA POLYMERASE: CHỈ CHẠY 5\' → 3\'',
+        bottom: 'TÔI: CHỈ CHẠY DEADLINE SÁT GIỜ THI',
+        visual: '🏃‍♂️💨🧬',
+        bg: 'linear-gradient(135deg, #163020 0%, #1b2432 100%)',
+        quote: 'Đã chạy đúng chiều 5\' → 3\' rồi, giữ tốc độ này là điểm A+ trong tầm tay!'
+      },
+      {
+        top: 'THẤY CÂU ĐÁP ÁN DÀI NHẤT ĐỊNH KHOANH',
+        bottom: 'NHƯNG ADMIN ĐÃ CÂN BẰNG ĐỘ DÀI RỒI BRO',
+        visual: '😎⚖️🚫',
+        bg: 'linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%)',
+        quote: 'Hết đường khoanh lụi rồi, đọc kỹ đề để thành trùm Sinh học thật sự nào!'
+      },
+      {
+        top: 'SỐ LƯỢNG NST CỦA DƯƠNG XỈ ẤN ĐỘ: 1260',
+        bottom: 'SỐ TẾ BÀO NÃO CỦA TÔI HIỆN TẠI: 2',
+        visual: '🌿🧠📉',
+        bg: 'linear-gradient(135deg, #14332b 0%, #1f2937 100%)',
+        quote: '2 tế bào nhưng chạy siêu nhanh! Vượt mốc 5 câu quá mượt luôn!'
+      },
+      {
+        top: 'ENZYME CẮT GIỚI HẠN CẮT TẠI TRÌNH TỰ ĐẶC HIỆU',
+        bottom: 'CÒN TÔI CẮT GIẤC NGỦ ĐỂ ÔN CUỐI KỲ',
+        visual: '✂️🧬🌙',
+        bg: 'linear-gradient(135deg, #271c3c 0%, #162235 100%)',
+        quote: 'Cố thêm chút nữa thôi, mai thi xong ngủ bù 12 tiếng cho đã!'
+      },
+      {
+        top: 'KHI CẢ PHÒNG ĐOÁN ĐÚNG CÂU KHÓ',
+        bottom: 'TỰ NHIÊN THẤY MÌNH GIỐNG NHÀ NOBEL',
+        visual: '🏆🔬✨',
+        bg: 'linear-gradient(135deg, #2c230f 0%, #1f2937 100%)',
+        quote: 'Phong độ đang lên cực cao — tiến thẳng tới mốc 5 câu kế tiếp!'
+      },
+      {
+        top: 'BIẾN TÍNH → GẮN MỒI → KÉO DÀI',
+        bottom: '3 BƯỚC PCR CŨNG NHƯ 3 BƯỚC ÔN THI VẬY',
+        visual: '🔥🌡️🧪',
+        bg: 'linear-gradient(135deg, #3a1919 0%, #1e293b 100%)',
+        quote: 'Khuếch đại kiến thức theo cấp số nhân 2ⁿ nào cả nhóm ơi!'
+      },
+      {
+        top: 'RIBOSOME CÓ 3 VỊ TRÍ: E – P – A',
+        bottom: 'CÒN PHÒNG LIVE CÓ 10 ĐỒNG ĐỘI GÁNH NHAU',
+        visual: '🤝🧬💪',
+        bg: 'linear-gradient(135deg, #192a3e 0%, #241b35 100%)',
+        quote: 'Học nhóm không bao giờ cô đơn — bấm tiếp để chinh phục câu sau!'
+      }
+    ],
+
+    init() {
+      const modal = document.getElementById('liveMemeModal');
+      const closeBtn = document.getElementById('closeLiveMemeBtn');
+      const contBtn = document.getElementById('continueAfterMemeBtn');
+      const reacts = document.getElementById('memeQuickReacts');
+
+      const close = () => this.hide();
+      if (closeBtn) closeBtn.addEventListener('click', close);
+      if (contBtn) contBtn.addEventListener('click', close);
+      if (modal) {
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) close();
+        });
+      }
+      if (reacts) {
+        reacts.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-e]');
+          if (!btn) return;
+          const emoji = btn.dataset.e;
+          LiveRoom.spawnFloatingReaction(emoji, State.userName || 'Bạn');
+          if (State.liveMode) {
+            LiveRoom.send({ type: 'chat_reaction', emoji });
+          }
+        });
+      }
+    },
+
+    reset() {
+      this.shownMilestones.clear();
+      if (this.pendingTimer) {
+        clearTimeout(this.pendingTimer);
+        this.pendingTimer = null;
+      }
+      this.hide();
+    },
+
+    hide() {
+      const modal = document.getElementById('liveMemeModal');
+      if (modal) modal.classList.add('hidden');
+    },
+
+    checkAndShow() {
+      if (!State.liveMode) return;
+      const answeredCount = Object.keys(State.userAnswers || {}).length;
+      if (answeredCount <= 0 || answeredCount % 5 !== 0) return;
+      if (this.shownMilestones.has(answeredCount)) return;
+      this.shownMilestones.add(answeredCount);
+
+      if (this.pendingTimer) clearTimeout(this.pendingTimer);
+      // Chờ 900ms để người chơi thấy đáp án câu thứ 5 rồi mới bật meme giải trí
+      this.pendingTimer = setTimeout(() => {
+        if (!State.liveMode) return;
+        this.showForMilestone(answeredCount);
+      }, 900);
+    },
+
+    showForMilestone(milestone) {
+      // Hash theo mã phòng + mốc câu để cả phòng cùng xem đúng 1 meme cười chung!
+      const seedStr = `${State.roomId || 'LIVE'}_${milestone}`;
+      let h = 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        h = (h * 31 + seedStr.charCodeAt(i)) >>> 0;
+      }
+      const meme = this.memes[h % this.memes.length];
+
+      const badge = document.getElementById('memeMilestoneBadge');
+      const poster = document.getElementById('memePoster');
+      const topEl = document.getElementById('memeTopText');
+      const visEl = document.getElementById('memeVisual');
+      const botEl = document.getElementById('memeBottomText');
+      const quoteEl = document.getElementById('memeBoostQuote');
+      const modal = document.getElementById('liveMemeModal');
+
+      if (badge) badge.textContent = `🎉 Hoàn thành ${milestone} câu! Giải trí chút lấy năng lượng`;
+      if (topEl) topEl.textContent = meme.top;
+      if (botEl) botEl.textContent = meme.bottom;
+      if (quoteEl) quoteEl.textContent = meme.quote;
+
+      if (poster) {
+        if (meme.photo) {
+          poster.classList.add('has-photo');
+          poster.style.backgroundImage = `url('${meme.photo}')`;
+          if (visEl) visEl.textContent = '';
+        } else {
+          poster.classList.remove('has-photo');
+          poster.style.backgroundImage = meme.bg || 'linear-gradient(135deg, #1b1f2a 0%, #27233a 100%)';
+          if (visEl) visEl.textContent = meme.visual || '🧬😂🔥';
+        }
+      }
+
+      Sound.streak();
+      if (modal) modal.classList.remove('hidden');
+    }
+  };
+
   // --- Main Controller ---
   const App = {
     init() {
@@ -3113,6 +3315,7 @@
       VoiceChat.init();
       AdminPanel.init();
       FocusWakeup.init();
+      LiveMeme.init();
       this.bindEvents();
       LiveRoom.init();
       Router.init();
@@ -4047,6 +4250,7 @@
     startQuiz(chapterId, customQuestions = null, customTitle = null) {
       State.examMode = false;
       State.activeMockExamId = null;
+      LiveMeme.reset();
       this.syncQuizModeUI();
       const current = this.getCurrentCourse();
       if (!current) return;
@@ -4327,6 +4531,7 @@
 
         this.saveSession();
         this.renderCurrentQuestion();
+        LiveMeme.checkAndShow();
         return;
       }
 
@@ -4356,6 +4561,7 @@
 
       this.saveSession();
       this.renderCurrentQuestion();
+      LiveMeme.checkAndShow();
     },
 
     // --- Hint (50:50) ---
