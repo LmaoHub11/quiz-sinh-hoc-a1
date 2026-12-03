@@ -139,6 +139,47 @@
   <div class="sidebar-scrim" id="sidebarScrim"></div>
 
   <main>
+    <!-- Live Room Status Bar (Luôn hiển thị ở mọi trang khi đang ở trong Phòng Live) -->
+    <div class="live-room-bar hidden" id="liveRoomBar" style="margin-bottom:14px;">
+      <div class="live-room-info">
+        <span class="live-pulse"></span>
+        <span class="live-room-code" id="liveRoomCode">PHÒNG: SHDC</span>
+        <span class="live-mode-badge" id="liveModeBadge">Co-op</span>
+        <span class="live-members-count" id="liveMembersCount">(1/10 bạn)</span>
+      </div>
+
+      <!-- Danh sách thành viên Realtime với trạng thái đang suy nghĩ, đã chọn, đổi tab, rớt mạng -->
+      <div class="live-members-list" id="liveMembersList"></div>
+
+      <div class="live-room-actions">
+        <!-- Chọn nhanh chương trong phòng Live -->
+        <select id="liveChapterSelect" class="live-chapter-select" title="Đổi chương bài học cho cả phòng" style="padding:5px 9px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:12px; font-family:inherit; max-width:165px;"></select>
+
+        <!-- Nút Micro WebRTC để nói chuyện trực tiếp với bạn bè -->
+        <button class="btn outline sm voice-btn" id="voiceMicBtn" title="Bật/Tắt Micro để nói chuyện với bạn bè">
+          <span class="material-symbols-rounded" id="voiceMicIcon">mic_off</span>
+          <span id="voiceMicLabel">Bật Mic</span>
+        </button>
+
+        <!-- Nút xem Bảng xếp hạng trong Versus mode -->
+        <button class="btn ghost sm hidden" id="showLeaderboardBtn" title="Xem bảng xếp hạng trực tiếp">
+          <span class="material-symbols-rounded">leaderboard</span>
+        </button>
+
+        <!-- Nút Chat nổi -->
+        <button class="btn ghost sm" id="openChatBtn" title="Mở hộp chat nổi">
+          <span class="material-symbols-rounded">chat</span>
+          <span id="unreadChatBadge" class="unread-badge hidden">0</span>
+        </button>
+
+        <button class="btn outline sm" id="leaveRoomBtn" title="Thoát phòng">
+          <span class="material-symbols-rounded">logout</span> Rời phòng
+        </button>
+      </div>
+    </div>
+
+    <div class="live-sync-banner hidden" id="liveSyncBanner"></div>
+
     <!-- ========== CẤP 1: TRANG CHỦ (HOME — DANH SÁCH MÔN HỌC GỌN GÀNG) ========== -->
     <section id="homeView" class="view active">
       <div class="home-banner-card">
@@ -426,44 +467,6 @@
         <nav class="view-breadcrumb" id="quizBreadcrumb"></nav>
       </div>
       <div class="quiz-wrap">
-        <!-- Live Room Status Bar (Active when in Live mode) -->
-        <div class="live-room-bar hidden" id="liveRoomBar">
-          <div class="live-room-info">
-            <span class="live-pulse"></span>
-            <span class="live-room-code" id="liveRoomCode">PHÒNG: SHDC</span>
-            <span class="live-mode-badge" id="liveModeBadge">Co-op</span>
-            <span class="live-members-count" id="liveMembersCount">(1/10 bạn)</span>
-          </div>
-
-          <!-- Danh sách thành viên Realtime với trạng thái đang suy nghĩ, đã chọn, đổi tab, rớt mạng -->
-          <div class="live-members-list" id="liveMembersList"></div>
-
-          <div class="live-room-actions">
-            <!-- Nút Micro WebRTC để nói chuyện trực tiếp với bạn bè -->
-            <button class="btn outline sm voice-btn" id="voiceMicBtn" title="Bật/Tắt Micro để nói chuyện với bạn bè">
-              <span class="material-symbols-rounded" id="voiceMicIcon">mic_off</span>
-              <span id="voiceMicLabel">Bật Mic</span>
-            </button>
-
-            <!-- Nút xem Bảng xếp hạng trong Versus mode -->
-            <button class="btn ghost sm hidden" id="showLeaderboardBtn" title="Xem bảng xếp hạng trực tiếp">
-              <span class="material-symbols-rounded">leaderboard</span>
-            </button>
-
-            <!-- Nút Chat nổi -->
-            <button class="btn ghost sm" id="openChatBtn" title="Mở hộp chat nổi">
-              <span class="material-symbols-rounded">chat</span>
-              <span id="unreadChatBadge" class="unread-badge hidden">0</span>
-            </button>
-
-            <button class="btn outline sm" id="leaveRoomBtn" title="Thoát phòng">
-              <span class="material-symbols-rounded">logout</span> Rời phòng
-            </button>
-          </div>
-        </div>
-
-        <div class="live-sync-banner hidden" id="liveSyncBanner"></div>
-
         <!-- Question Countdown Timer (30s / câu) -->
         <div class="question-timer-wrap hidden" id="questionTimerWrap">
           <div class="question-timer-info">

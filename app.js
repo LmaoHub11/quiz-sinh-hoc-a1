@@ -1385,6 +1385,36 @@
           this.checkAndReconnect();
         }
       });
+
+      // Đổi chương trực tiếp ngay trên thanh Phòng Live
+      const liveChSel = document.getElementById('liveChapterSelect');
+      if (liveChSel) {
+        liveChSel.addEventListener('change', (e) => {
+          if (!State.liveMode) return;
+          const chId = e.target.value || 'all';
+          App.startQuiz(chId);
+        });
+      }
+    },
+
+    populateLiveChapterSelect() {
+      const sel = document.getElementById('liveChapterSelect');
+      if (!sel) return;
+      const course = App.getCurrentCourse();
+      if (!course) {
+        sel.classList.add('hidden');
+        return;
+      }
+      sel.classList.remove('hidden');
+      const totalQ = course.chapters.reduce((s, c) => s + c.questions.length, 0);
+      let html = `<option value="all">Tất cả (${totalQ} câu)</option>`;
+      course.chapters.forEach(ch => {
+        html += `<option value="${ch.id}">${ch.short || ch.title} (${ch.questions.length} câu)</option>`;
+      });
+      sel.innerHTML = html;
+      if (State.activeChapterId && sel.querySelector(`option[value="${State.activeChapterId}"]`)) {
+        sel.value = State.activeChapterId;
+      }
     },
 
     startHeartbeat() {
@@ -1533,7 +1563,13 @@
           if (msg.quizState) {
             State.liveModeType = msg.quizState.mode || 'coop';
             State.liveTimerSeconds = msg.quizState.timerSeconds !== undefined ? msg.quizState.timerSeconds : 0;
+            if (msg.quizState.subjectId) {
+              State.currentSubjectId = msg.quizState.subjectId;
+            }
           }
+
+          // Đổ danh sách chương vào thanh Live Bar để Host/thành viên đổi chương nhanh
+          this.populateLiveChapterSelect();
 
           this.updateRoomBar();
           this.renderMembers();
@@ -1556,8 +1592,11 @@
           }
           Sound.shuffle();
 
-          // Nếu phòng đang có bài làm dở thì đồng bộ ngay
+          // Nếu phòng đang có bài làm dở thì đồng bộ và vào thẳng màn hình Quiz ngay!
           if (msg.quizState && msg.quizState.questions && msg.quizState.questions.length > 0) {
+            State.examMode = false;
+            State.activeMockExamId = null;
+            App.syncQuizModeUI();
             State.questions = msg.quizState.questions;
             State.currentIndex = msg.quizState.currentIndex || 0;
             State.userAnswers = msg.quizState.userAnswers || {};
@@ -1569,10 +1608,12 @@
             App.updateDrawerGrid();
             QuestionTimer.start(State.liveTimerSeconds);
           } else if (!msg.reconnected) {
-            const cId = State.currentSubjectId || (window.COURSES_DATA && window.COURSES_DATA[0]?.id);
-            if (cId) Router.navigate(`/course/${cId}/study`);
-            else Router.navigate('/');
-            showToast(`Đã vào phòng ${msg.roomId}! Hãy bấm "Làm từng câu" để bắt đầu cùng nhóm.`);
+            // Phòng vừa tạo chưa có câu hỏi -> tự động khởi động ngay bộ câu hỏi của môn đã chọn để cả phòng vào làm bài luôn!
+            const courses = window.COURSES_DATA || window.SUBJECTS_DATA || [];
+            if (!State.currentSubjectId && courses[0]) {
+              State.currentSubjectId = courses[0].id;
+            }
+            App.startQuiz('all');
           }
           break;
         }
