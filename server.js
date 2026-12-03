@@ -593,15 +593,29 @@ wss.on('connection', (ws, req) => {
     return;
   }
 
-  // Heartbeat ping-pong để giữ kết nối sống trên mobile
+  // Heartbeat ping-pong để giữ kết nối sống trên mobile & Render proxy
   ws.isAlive = true;
-  ws.on('pong', () => { ws.isAlive = true; });
+  ws.missedPings = 0;
+  ws.on('pong', () => {
+    ws.isAlive = true;
+    ws.missedPings = 0;
+  });
 
   ws.on('message', (raw) => {
+    ws.isAlive = true;
+    ws.missedPings = 0;
     try {
       const msg = JSON.parse(raw);
 
       switch (msg.type) {
+        // --- HEARTBEAT ỨNG DỤNG (Chống Render/Proxy ngắt kết nối idle) ---
+        case 'ping': {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+          }
+          break;
+        }
+
         // --- 0. LẤY DANH SÁCH PHÒNG ĐANG HOẠT ĐỘNG (LOBBY) ---
         case 'get_active_rooms': {
           ws.send(JSON.stringify({
@@ -643,6 +657,12 @@ wss.on('connection', (ws, req) => {
             if (member.kickTimer) {
               clearTimeout(member.kickTimer);
               member.kickTimer = null;
+            }
+            // Đóng sạch kết nối cũ nếu còn tồn tại để tránh sự kiện close giả
+            if (member.ws && member.ws !== ws) {
+              const oldWs = member.ws;
+              oldWs._replaced = true;
+              try { oldWs.close(1000, 'Replaced by reconnect'); } catch (e) {}
             }
             member.ws = ws;
             member.ip = clientIp;
@@ -1059,6 +1079,7 @@ wss.on('connection', (ws, req) => {
 
   // --- KHI MẤT KẾT NỐI (ĐỔI TAB, KHÓA MÀN HÌNH, REFRESH TRANG, RỚT MẠNG TẠM THỜI) ---
   ws.on('close', () => {
+    if (ws._replaced) return;
     if (currentRoom && currentUserId) {
       const member = currentRoom.members.get(currentUserId);
       if (member && member.ws === ws) {
@@ -1091,14 +1112,19 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-// Định kỳ ping mỗi 25s để giữ kết nối không bị nhà mạng hay trình duyệt mobile ngắt
+// Định kỳ ping mỗi 20s; chỉ ngắt nếu mất liên tiếp 2 chu kỳ (40s) để tránh rớt mạng giả trên Render/Mobile
 setInterval(() => {
   wss.clients.forEach((ws) => {
-    if (ws.isAlive === false) return ws.terminate();
+    if (ws.isAlive === false) {
+      ws.missedPings = (ws.missedPings || 0) + 1;
+      if (ws.missedPings >= 2) {
+        return ws.terminate();
+      }
+    }
     ws.isAlive = false;
-    ws.ping();
+    try { ws.ping(); } catch (e) {}
   });
-}, 25000);
+}, 20000);
 
 function startCloudflareTunnel(port) {
   const { spawn } = require('child_process');

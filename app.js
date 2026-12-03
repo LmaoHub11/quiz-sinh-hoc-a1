@@ -1344,6 +1344,9 @@
     bannerTimer: null,
     manualLeave: false,
     reconnectTimer: null,
+    heartbeatTimer: null,
+    reconnectAttempts: 0,
+    lastPongAt: 0,
     lastOptions: {},
 
     getUserId() {
@@ -1384,8 +1387,30 @@
       });
     },
 
+    startHeartbeat() {
+      this.stopHeartbeat();
+      this.lastPongAt = Date.now();
+      this.heartbeatTimer = setInterval(() => {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        // Nếu quá 45s không nhận được bất kỳ phản hồi nào từ server -> chủ động kết nối lại
+        if (Date.now() - this.lastPongAt > 45000) {
+          console.warn('[LiveRoom] Heartbeat timeout, reconnecting...');
+          try { this.ws.close(); } catch (e) {}
+          return;
+        }
+        this.send({ type: 'ping' });
+      }, 15000);
+    },
+
+    stopHeartbeat() {
+      if (this.heartbeatTimer) {
+        clearInterval(this.heartbeatTimer);
+        this.heartbeatTimer = null;
+      }
+    },
+
     checkAndReconnect() {
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      if (!this.ws || (this.ws.readyState !== WebSocket.OPEN && this.ws.readyState !== WebSocket.CONNECTING)) {
         console.log('[LiveRoom] Tab active trở lại, tiến hành kết nối lại...');
         this.connect(State.roomId || 'SHDC', State.userName || 'Bạn học', true, this.lastOptions);
       }
@@ -1393,69 +1418,96 @@
 
     connect(roomId, userName, isReconnecting = false, options = {}) {
       this.manualLeave = false;
-      this.lastOptions = options || {};
+      if (options && Object.keys(options).length > 0) {
+        this.lastOptions = options;
+      }
       if (this.reconnectTimer) {
         clearTimeout(this.reconnectTimer);
         this.reconnectTimer = null;
       }
+      this.stopHeartbeat();
 
+      // Gỡ toàn bộ listener của socket cũ trước khi đóng để tránh vòng lặp reconnect vô tận!
       if (this.ws) {
-        try { this.ws.close(); } catch (e) {}
+        const oldWs = this.ws;
+        this.ws = null;
+        oldWs.onopen = null;
+        oldWs.onmessage = null;
+        oldWs.onclose = null;
+        oldWs.onerror = null;
+        try { oldWs.close(1000, 'Reconnecting'); } catch (e) {}
       }
 
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsUrl = `${proto}//${location.host}`;
 
+      let ws;
       try {
-        this.ws = new WebSocket(wsUrl);
+        ws = new WebSocket(wsUrl);
+        this.ws = ws;
       } catch (e) {
         showToast('Không thể kết nối WebSocket Server!');
         return;
       }
 
-      this.ws.onopen = () => {
+      ws.onopen = () => {
+        if (ws !== this.ws) return;
         this.connected = true;
+        this.reconnectAttempts = 0;
         State.liveMode = true;
         State.roomId = roomId;
         State.userName = userName;
         localStorage.setItem('sh_username', userName);
 
         const userId = this.getUserId();
+        const opts = this.lastOptions || {};
 
         this.send({
           type: 'join_room',
           roomId: roomId,
           userId: userId,
           userName: userName,
-          subjectId: options.subjectId,
-          subjectTitle: options.subjectTitle,
-          mode: options.mode,
-          timerSeconds: options.timerSeconds
+          subjectId: opts.subjectId,
+          subjectTitle: opts.subjectTitle,
+          mode: opts.mode,
+          timerSeconds: opts.timerSeconds
         });
+
+        this.startHeartbeat();
       };
 
-      this.ws.onmessage = (event) => {
+      ws.onmessage = (event) => {
+        if (ws !== this.ws) return;
+        this.lastPongAt = Date.now();
         try {
           const msg = JSON.parse(event.data);
+          if (msg.type === 'pong') return;
           this.handleMessage(msg);
         } catch (e) {
           console.error(e);
         }
       };
 
-      this.ws.onclose = () => {
+      ws.onclose = (ev) => {
+        if (ws !== this.ws) return;
         this.connected = false;
+        this.stopHeartbeat();
+        // Nếu bị Admin ban (4003) thì không tự kết nối lại
+        if (ev && ev.code === 4003) return;
         if (State.liveMode && !this.manualLeave) {
-          console.log('[LiveRoom] WebSocket closed. Tự động kết nối lại sau 2s...');
+          const delay = Math.min(8000, 1500 * Math.pow(1.5, this.reconnectAttempts));
+          this.reconnectAttempts++;
+          console.log(`[LiveRoom] WebSocket closed (code=${ev?.code}). Kết nối lại sau ${Math.round(delay)}ms...`);
           this.reconnectTimer = setTimeout(() => {
             if (State.liveMode && !this.manualLeave) {
-              this.connect(State.roomId, State.userName, true);
+              this.connect(State.roomId, State.userName, true, this.lastOptions);
             }
-          }, 2000);
+          }, delay);
         }
       };
 
-      this.ws.onerror = (err) => {
+      ws.onerror = (err) => {
+        if (ws !== this.ws) return;
         console.error('WS Error:', err);
       };
     },
@@ -1898,6 +1950,7 @@
 
     exitLiveMode() {
       this.manualLeave = true;
+      this.stopHeartbeat();
       if (this.reconnectTimer) {
         clearTimeout(this.reconnectTimer);
         this.reconnectTimer = null;
@@ -1907,15 +1960,21 @@
       FloatingChat.closeWindow();
 
       if (this.ws) {
+        const oldWs = this.ws;
         this.send({ type: 'leave_room' });
-        try { this.ws.close(); } catch (e) {}
         this.ws = null;
+        oldWs.onopen = null;
+        oldWs.onmessage = null;
+        oldWs.onclose = null;
+        oldWs.onerror = null;
+        try { oldWs.close(1000, 'Manual leave'); } catch (e) {}
       }
+      this.connected = false;
       State.liveMode = false;
       State.roomId = null;
       this.updateRoomBar();
       showToast('Đã rời khỏi phòng học Live.');
-      App.switchView('liveLobby');
+      Router.navigate('/live');
     }
   };
 
