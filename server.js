@@ -1026,6 +1026,50 @@ wss.on('connection', (ws, req) => {
           break;
         }
 
+        // --- 9B. CHỦ PHÒNG (HOST) KICK THÀNH VIÊN KHỎI PHÒNG LIVE ---
+        case 'host_kick_member': {
+          if (!currentRoom || !currentUserId) break;
+          const requester = currentRoom.members.get(currentUserId);
+          if (!requester || !requester.isHost) {
+            ws.send(JSON.stringify({ type: 'error', message: 'Chỉ Chủ phòng (Host) mới có quyền kick thành viên!' }));
+            break;
+          }
+          const targetId = msg.targetUserId;
+          if (!targetId || targetId === currentUserId) break;
+          const target = currentRoom.members.get(targetId);
+          if (!target) break;
+
+          if (target.kickTimer) {
+            clearTimeout(target.kickTimer);
+            target.kickTimer = null;
+          }
+          currentRoom.members.delete(targetId);
+
+          if (target.ws && target.ws.readyState === WebSocket.OPEN) {
+            target.ws._replaced = true;
+            try {
+              target.ws.send(JSON.stringify({
+                type: 'kicked_by_host',
+                message: `Bạn đã bị Chủ phòng (${requester.name}) mời ra khỏi phòng Live.`
+              }));
+              target.ws.close(4004, 'Kicked by host');
+            } catch (e) {}
+          }
+
+          console.log(`[Host Kick] ${requester.name} đã kick ${target.name} khỏi phòng ${currentRoom.id}`);
+
+          broadcastToRoom(currentRoom, {
+            type: 'user_kicked',
+            userId: targetId,
+            userName: target.name,
+            members: getMemberList(currentRoom),
+            message: `🚫 Chủ phòng ${requester.name} đã mời ${target.name} ra khỏi phòng.`
+          });
+
+          broadcastActiveRooms();
+          break;
+        }
+
         // --- 10. CHỦ ĐỘNG RỜI PHÒNG (BẤM NÚT "RỜI PHÒNG") ---
         case 'leave_room': {
           if (currentRoom && currentUserId) {

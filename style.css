@@ -3664,3 +3664,36 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid
   transform: scale(1.12);
   border-color: var(--primary);
 }
+
+/* Host Kick Member Button on Live Avatar */
+.member-avatar {
+  position: relative;
+}
+
+.member-kick-btn {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--surface);
+  background: #ea4335;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  z-index: 5;
+  opacity: 0.85;
+  transition: transform 0.12s, opacity 0.15s;
+}
+
+.member-kick-btn:hover {
+  opacity: 1;
+  transform: scale(1.18);
+}

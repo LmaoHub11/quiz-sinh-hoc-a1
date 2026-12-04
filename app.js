@@ -1522,8 +1522,8 @@
         if (ws !== this.ws) return;
         this.connected = false;
         this.stopHeartbeat();
-        // Nếu bị Admin ban (4003) thì không tự kết nối lại
-        if (ev && ev.code === 4003) return;
+        // Nếu bị Admin ban (4003) hoặc Host kick (4004) thì không tự kết nối lại
+        if (ev && (ev.code === 4003 || ev.code === 4004)) return;
         if (State.liveMode && !this.manualLeave) {
           const delay = Math.min(8000, 1500 * Math.pow(1.5, this.reconnectAttempts));
           this.reconnectAttempts++;
@@ -1627,6 +1627,34 @@
             this.addSystemMessage(msg.message);
             showToast(msg.message);
           }
+          break;
+        }
+
+        case 'kicked_by_host': {
+          this.manualLeave = true;
+          this.stopHeartbeat();
+          if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+          }
+          VoiceChat.leaveVoice();
+          QuestionTimer.hide();
+          FloatingChat.closeWindow();
+          LiveMeme.reset();
+          if (this.ws) {
+            const oldWs = this.ws;
+            this.ws = null;
+            oldWs.onopen = oldWs.onmessage = oldWs.onclose = oldWs.onerror = null;
+            try { oldWs.close(4004, 'Kicked'); } catch (e) {}
+          }
+          this.connected = false;
+          State.liveMode = false;
+          State.roomId = null;
+          this.updateRoomBar();
+          const kickMsg = msg.message || 'Bạn đã bị Chủ phòng mời ra khỏi phòng Live.';
+          showToast(kickMsg);
+          alert(kickMsg);
+          Router.navigate('/live');
           break;
         }
 
@@ -1905,13 +1933,32 @@
         const voiceHtml = m.voiceActive ? `<span class="voice-badge ${m.voiceMuted ? 'muted' : ''}" title="${m.voiceMuted ? 'Mic đang tắt' : 'Đang bật mic'}">${m.voiceMuted ? '🔇' : '🎙️'}</span>` : '';
         const streakHtml = (State.liveModeType === 'versus' && m.streak >= 2) ? `<span class="streak-pill">🔥${m.streak}</span>` : '';
 
+        const isHostMe = !!(State.currentUser && State.currentUser.isHost);
+        const kickBtnHtml = (isHostMe && !isMe)
+          ? `<button type="button" class="member-kick-btn" title="Kick ${m.name} khỏi phòng">×</button>`
+          : '';
+
         avt.innerHTML = `
           ${crownHtml}
           ${voiceHtml}
+          ${kickBtnHtml}
           <span>${initial}</span>
           <span class="status-dot ${statusDotClass}"></span>
           ${streakHtml}
         `;
+
+        if (isHostMe && !isMe) {
+          const kickBtn = avt.querySelector('.member-kick-btn');
+          if (kickBtn) {
+            kickBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              if (confirm(`Bạn có chắc muốn kick "${m.name}" ra khỏi phòng Live?`)) {
+                this.send({ type: 'host_kick_member', targetUserId: m.id });
+              }
+            });
+          }
+        }
+
         container.appendChild(avt);
       });
     },
