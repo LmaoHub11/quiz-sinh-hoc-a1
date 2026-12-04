@@ -3432,29 +3432,82 @@
       return courses.find(c => c.id === State.currentSubjectId) || null;
     },
 
-    // --- CẤP 1: TRANG CHỦ (HOME) ---
+    // --- CẤP 1: TRANG CHỦ (HOME — NỘI BỘ AURA BÁ KHÍ) ---
     renderHome() {
       Sidebar.renderSubjectList();
       const grid = document.getElementById('homeCoursesGrid');
       const topbarBrandSub = document.getElementById('topbarBrandSub');
-      if (topbarBrandSub) topbarBrandSub.textContent = 'Đa môn học · Ôn tập & Thi thử';
-      if (!grid) return;
+      if (topbarBrandSub) topbarBrandSub.textContent = 'Ôn thi tốc độ · Phòng học Live';
 
       const courses = window.COURSES_DATA || window.SUBJECTS_DATA || [];
+
+      // Cập nhật bảng chỉ số động lực học tập trên Trang chủ
+      const allStudy = this.getAllStudyProgress();
+      const allExams = this.getAllExamHistory();
+      let totalDoneQ = 0;
+      let totalExamAttempts = 0;
+      let scoreSum = 0;
+
+      courses.forEach(c => {
+        const st = allStudy[c.id];
+        if (st && st.answers) totalDoneQ += Object.keys(st.answers).length;
+        const ex = allExams[c.id];
+        if (Array.isArray(ex)) {
+          totalExamAttempts += ex.length;
+          ex.forEach(h => { scoreSum += parseFloat(h.scale10 || 0); });
+        }
+      });
+
+      const doneQEl = document.getElementById('hmDoneQ');
+      const doneExEl = document.getElementById('hmDoneExams');
+      const avgEl = document.getElementById('hmAvgScore');
+      const goalLbl = document.getElementById('hmGoalLabel');
+      const goalPctEl = document.getElementById('hmGoalPct');
+      const goalFill = document.getElementById('hmGoalFill');
+
+      if (doneQEl) doneQEl.textContent = totalDoneQ;
+      if (doneExEl) doneExEl.textContent = totalExamAttempts;
+      if (avgEl) avgEl.textContent = totalExamAttempts > 0 ? (scoreSum / totalExamAttempts).toFixed(1) : '—';
+
+      const goalTarget = 30;
+      const goalProgress = Math.min(goalTarget, totalDoneQ % goalTarget === 0 && totalDoneQ > 0 ? goalTarget : totalDoneQ % goalTarget);
+      const goalPct = totalDoneQ === 0 ? 0 : Math.round((goalProgress / goalTarget) * 100);
+      if (goalLbl) {
+        goalLbl.textContent = totalDoneQ >= goalTarget
+          ? `🏆 Đã đạt mốc ${totalDoneQ} câu ôn tập! Tiếp tục bứt phá!`
+          : `🎯 Mục tiêu chặng này: ${totalDoneQ} / ${goalTarget} câu`;
+      }
+      if (goalPctEl) goalPctEl.textContent = `${goalPct}%`;
+      if (goalFill) goalFill.style.width = `${goalPct}%`;
+
+      if (!grid) return;
+
       let html = '';
       courses.forEach(c => {
         const totalQ = c.chapters.reduce((sum, ch) => sum + ch.questions.length, 0);
         const examCount = (c.mockExams || []).length;
+        const st = allStudy[c.id];
+        const doneQ = st && st.answers ? Object.keys(st.answers).length : 0;
+        const donePct = totalQ > 0 ? Math.min(100, Math.round((doneQ / totalQ) * 100)) : 0;
+        const accentColor = c.color || 'var(--primary)';
+
         html += `
-          <div class="subject-card" data-subject-id="${c.id}">
+          <div class="subject-card aura-course-card" data-subject-id="${c.id}" style="--card-accent:${accentColor}">
             <div class="subject-card-head">
-              <div class="subject-icon-box" style="color: ${c.color || 'var(--primary)'}">
+              <div class="subject-icon-box" style="color:${accentColor}">
                 <span class="material-symbols-rounded">${c.icon || 'school'}</span>
               </div>
-              <span class="subject-badge">Mở môn học →</span>
+              <span class="subject-badge">${doneQ > 0 ? `Tiếp tục (${donePct}%) →` : 'Vào học →'}</span>
             </div>
             <div class="subject-card-name">${c.title}</div>
             <div class="subject-card-desc">${c.description || ''}</div>
+            <div class="course-card-progress">
+              <div class="ccp-head">
+                <span>Tiến độ ôn tập</span>
+                <b>${doneQ}/${totalQ} câu</b>
+              </div>
+              <div class="ccp-track"><div class="ccp-fill" style="width:${donePct}%; background:${accentColor}"></div></div>
+            </div>
             <div class="subject-card-meta">
               <div class="subject-card-stats">
                 <span class="material-symbols-rounded" style="font-size:16px;">library_books</span>
@@ -5044,7 +5097,15 @@
       const navLiveLobbyBtn = document.getElementById('navLiveLobbyBtn');
       if (navLiveLobbyBtn) navLiveLobbyBtn.addEventListener('click', () => Router.navigate('/live'));
 
-      // Level 1 (Home): Live button & Subject Card Delegation
+      // Level 1 (Home): Quick Study button, Live button & Subject Card Delegation
+      const homeQuickStudyBtn = document.getElementById('homeQuickStudyBtn');
+      if (homeQuickStudyBtn) {
+        homeQuickStudyBtn.addEventListener('click', () => {
+          const grid = document.getElementById('homeCoursesGrid');
+          if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      }
+
       const homeLiveBtn = document.getElementById('homeLiveBtn');
       if (homeLiveBtn) homeLiveBtn.addEventListener('click', () => Router.navigate('/live'));
 
